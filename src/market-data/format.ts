@@ -41,3 +41,25 @@ export function formatMonth(period: Period, locale: string): string {
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, 1)))
 }
+
+export function formatShortMonth(period: Period, locale: string): string {
+  const [year, month] = period.split("-").map(Number)
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    year: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, 1)))
+}
+
+/** Formats a ratio (0.073 → "7.3%"); `signed` adds an explicit + or − sign. */
+export function formatPercent(
+  ratio: number,
+  options: { locale: string; signed?: boolean }
+): string {
+  return new Intl.NumberFormat(options.locale, {
+    style: "percent",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    signDisplay: options.signed ? "exceptZero" : "auto",
+  }).format(ratio)
+}

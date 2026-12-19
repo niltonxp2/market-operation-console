@@ -20,8 +20,11 @@ test("shows the latest month and portfolio revenue without browser errors", asyn
   await expect(
     page.getByRole("heading", { name: "Market Operations Console" })
   ).toBeVisible()
-  const revenue = page.getByRole("region", { name: "Portfolio revenue" })
-  await expect(revenue).toContainText("Latest available month: May 2026")
+  await expect(page.getByText("Latest available month: May 2026")).toBeVisible()
+  const revenue = page.getByRole("region", {
+    name: "Portfolio revenue",
+    exact: true,
+  })
   await expect(revenue).toContainText("USD 22,850,419")
   await page.waitForLoadState("networkidle")
   expect(errors).toEqual([])
@@ -37,8 +40,13 @@ test.describe("with a German browser locale", () => {
 
     await page.goto("/")
 
-    const revenue = page.getByRole("region", { name: "Portfolio revenue" })
-    await expect(revenue).toContainText("Mai 2026")
+    await expect(page.locator("time[datetime='2026-05']").first()).toHaveText(
+      "Mai 2026"
+    )
+    const revenue = page.getByRole("region", {
+      name: "Portfolio revenue",
+      exact: true,
+    })
     await expect(revenue).toContainText("22.850.419 USD")
     await page.waitForLoadState("networkidle")
     expect(errors).toEqual([])

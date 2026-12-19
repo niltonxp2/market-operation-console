@@ -20,7 +20,12 @@ export default [
   {
     // shadcn primitives are generated; keep them byte-compatible with the CLI diff workflow.
     files: ["src/components/ui/**"],
-    rules: { "@typescript-eslint/consistent-type-imports": "off" },
+    rules: {
+      "@typescript-eslint/consistent-type-imports": "off",
+      "@typescript-eslint/no-unnecessary-condition": "off",
+      "@typescript-eslint/no-unnecessary-type-assertion": "off",
+      "no-shadow": "off",
+    },
   },
   {
     ignores: [
