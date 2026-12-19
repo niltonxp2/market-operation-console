@@ -7,9 +7,14 @@ import {
 } from "@/components/ui/card"
 import { formatCurrency, formatMonth } from "@/market-data/format"
 import { portfolioRevenue } from "@/market-data/metrics"
-import type { ConsoleData } from "@/market-data/console-data"
+import type { Dataset } from "@/market-data/dataset"
 
-export function ConsoleShell({ dataset, locale }: ConsoleData) {
+interface ConsoleShellProps {
+  dataset: Dataset
+  locale: string
+}
+
+export function ConsoleShell({ dataset, locale }: ConsoleShellProps) {
   const { currency, latestPeriod } = dataset.meta
   const revenue = portfolioRevenue(dataset, latestPeriod)
   const monthLabel = formatMonth(latestPeriod, locale)
@@ -40,10 +45,7 @@ export function ConsoleShell({ dataset, locale }: ConsoleData) {
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-1">
-              <p
-                className="font-heading text-3xl font-semibold tabular-nums"
-                data-testid="portfolio-revenue"
-              >
+              <p className="font-heading text-3xl font-semibold tabular-nums">
                 {formatCurrency(revenue, { currency, locale, compact: true })}
               </p>
               <p className="text-muted-foreground tabular-nums">

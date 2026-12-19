@@ -1,6 +1,6 @@
 import type { Period } from "./dataset"
 
-export const FALLBACK_LOCALE = "en-US"
+const FALLBACK_LOCALE = "en-US"
 
 /** Picks the first supported locale from an Accept-Language header. */
 export function resolveLocale(acceptLanguage: string | undefined): string {

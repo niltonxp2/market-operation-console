@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { ConsoleShell } from "@/features/dashboard/console-shell"
-import { DatasetError } from "@/features/dashboard/dataset-error"
+import {
+  ConsoleLoadError,
+  DatasetRejected,
+} from "@/features/dashboard/load-errors"
 import { getConsoleData } from "@/market-data/console-data"
 
 export const Route = createFileRoute("/")({
@@ -8,9 +11,11 @@ export const Route = createFileRoute("/")({
   // The snapshot is immutable for the lifetime of the server process.
   staleTime: Infinity,
   component: ConsoleRoute,
-  errorComponent: DatasetError,
+  errorComponent: ConsoleLoadError,
 })
 
 function ConsoleRoute() {
-  return <ConsoleShell {...Route.useLoaderData()} />
+  const data = Route.useLoaderData()
+  if (data.status === "rejected") return <DatasetRejected />
+  return <ConsoleShell dataset={data.dataset} locale={data.locale} />
 }

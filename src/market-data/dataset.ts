@@ -57,85 +57,82 @@ const datasetSchema = z.object({
 
 type DatasetShape = z.infer<typeof datasetSchema>
 
-function collectIds(
+type IssuePath = ReadonlyArray<PropertyKey>
+type ReportIssue = (path: IssuePath, message: string) => void
+
+/** Returns the set of ids, reporting each repeated id as a duplicate. */
+function uniqueIdSet(
   ids: ReadonlyArray<string>,
   label: string,
-  path: ReadonlyArray<PropertyKey>,
-  ctx: z.RefinementCtx
+  path: IssuePath,
+  report: ReportIssue
 ): Set<string> {
   const seen = new Set<string>()
   ids.forEach((id, index) => {
-    if (seen.has(id)) {
-      ctx.addIssue({
-        code: "custom",
-        path: [...path, index],
-        message: `Duplicate ${label} "${id}"`,
-      })
-    }
+    if (seen.has(id)) report([...path, index], `Duplicate ${label} "${id}"`)
     seen.add(id)
   })
   return seen
 }
 
 function checkReferences(data: DatasetShape, ctx: z.RefinementCtx): void {
-  const periods = collectIds(
+  const report: ReportIssue = (path, message) =>
+    ctx.addIssue({ code: "custom", path: [...path], message })
+
+  const knownPeriods = uniqueIdSet(
     data.meta.periods,
     "period",
     ["meta", "periods"],
-    ctx
+    report
   )
-  const regionIds = collectIds(
+  const regionIds = uniqueIdSet(
     data.regions.map((region) => region.id),
     "region id",
     ["regions"],
-    ctx
+    report
   )
-  const productIds = collectIds(
+  const productIds = uniqueIdSet(
     data.products.map((product) => product.id),
     "product id",
     ["products"],
-    ctx
+    report
   )
-  const marketIds = collectIds(
+  const marketIds = uniqueIdSet(
     data.markets.map((market) => market.id),
     "market id",
     ["markets"],
-    ctx
+    report
   )
 
   data.meta.periods.forEach((period, index) => {
     if (index > 0 && period < data.meta.periods[index - 1]) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["meta", "periods", index],
-        message: `Period "${period}" is out of chronological order`,
-      })
+      report(
+        ["meta", "periods", index],
+        `Period "${period}" is out of chronological order`
+      )
     }
   })
 
   if (data.meta.periods.at(-1) !== data.meta.latestPeriod) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["meta", "latestPeriod"],
-      message: `The latest period "${data.meta.latestPeriod}" is not the final month of the series`,
-    })
+    report(
+      ["meta", "latestPeriod"],
+      `The latest period "${data.meta.latestPeriod}" is not the final month of the series`
+    )
   }
 
   data.markets.forEach((market, index) => {
     if (!regionIds.has(market.regionId)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["markets", index, "regionId"],
-        message: `Market "${market.id}" references unknown region "${market.regionId}"`,
-      })
+      report(
+        ["markets", index, "regionId"],
+        `Market "${market.id}" references unknown region "${market.regionId}"`
+      )
     }
     market.kpis.anomalies.forEach((anomaly, anomalyIndex) => {
-      if (!periods.has(anomaly.period)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["markets", index, "kpis", "anomalies", anomalyIndex, "period"],
-          message: `Market "${market.id}" cites an anomaly for unknown period "${anomaly.period}"`,
-        })
+      if (!knownPeriods.has(anomaly.period)) {
+        report(
+          ["markets", index, "kpis", "anomalies", anomalyIndex, "period"],
+          `Market "${market.id}" cites an anomaly for unknown period "${anomaly.period}"`
+        )
       }
     })
   })
@@ -144,49 +141,35 @@ function checkReferences(data: DatasetShape, ctx: z.RefinementCtx): void {
   data.series.forEach((row, index) => {
     const path = ["series", index]
     if (!marketIds.has(row.marketId)) {
-      ctx.addIssue({
-        code: "custom",
-        path: [...path, "marketId"],
-        message: `Fact row references unknown market "${row.marketId}"`,
-      })
+      report(
+        [...path, "marketId"],
+        `Fact row references unknown market "${row.marketId}"`
+      )
     }
     if (!productIds.has(row.productId)) {
-      ctx.addIssue({
-        code: "custom",
-        path: [...path, "productId"],
-        message: `Fact row references unknown product "${row.productId}"`,
-      })
+      report(
+        [...path, "productId"],
+        `Fact row references unknown product "${row.productId}"`
+      )
     }
-    if (!periods.has(row.period)) {
-      ctx.addIssue({
-        code: "custom",
-        path: [...path, "period"],
-        message: `Fact row references unknown period "${row.period}"`,
-      })
+    if (!knownPeriods.has(row.period)) {
+      report(
+        [...path, "period"],
+        `Fact row references unknown period "${row.period}"`
+      )
     }
     const key = factKey(row.marketId, row.productId, row.period)
-    if (factKeys.has(key)) {
-      ctx.addIssue({
-        code: "custom",
-        path,
-        message: `Duplicate fact row for ${key}`,
-      })
-    }
+    if (factKeys.has(key)) report(path, `Duplicate fact row for ${key}`)
     factKeys.add(key)
   })
 
   // Every market × product × month must be present so totals never sum a partial month.
   for (const marketId of marketIds) {
     for (const productId of productIds) {
-      for (const period of periods) {
+      for (const period of knownPeriods) {
         const key = factKey(marketId, productId, period)
-        if (!factKeys.has(key)) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["series"],
-            message: `Missing fact row for ${key}`,
-          })
-        }
+        if (!factKeys.has(key))
+          report(["series"], `Missing fact row for ${key}`)
       }
     }
   }
@@ -199,8 +182,6 @@ function factKey(marketId: string, productId: string, period: string): string {
 const referencedDatasetSchema = datasetSchema.superRefine(checkReferences)
 
 export type Dataset = DatasetShape
-export type Market = Dataset["markets"][number]
-export type FactRow = Dataset["series"][number]
 export type Period = string
 
 export class DatasetValidationError extends Error {
