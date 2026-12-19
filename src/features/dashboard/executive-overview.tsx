@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import {
   Card,
   CardContent,
@@ -107,7 +108,10 @@ export function ExecutiveOverview({
       <div className="grid gap-4 lg:grid-cols-3">
         <section
           aria-labelledby="scope-trend-title"
-          className={breakdown.length > 0 ? "lg:col-span-2" : "lg:col-span-3"}
+          className={cn(
+            "lg:col-span-3",
+            breakdown.length > 0 && "lg:col-span-2"
+          )}
         >
           <Card className="h-full">
             <CardHeader>

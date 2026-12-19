@@ -155,15 +155,6 @@ export function scopeSummary(
   }
 }
 
-export type PortfolioSummary = ScopeSummary
-
-export function portfolioSummary(
-  dataset: Dataset,
-  period: Period
-): PortfolioSummary {
-  return scopeSummary(dataset, {}, period)
-}
-
 export type ScopeLevel = "region" | "market" | "product"
 
 export interface BreakdownRow {
@@ -243,7 +234,7 @@ export function topMovers(
   dataset: Dataset,
   period: Period,
   limit: number,
-  scope: Scope = {}
+  scope: Scope
 ): TopMovers {
   const moves: Array<MarketMove> = []
   for (const market of marketsInScope(dataset, scope)) {
@@ -282,10 +273,7 @@ export interface TrendPoint {
 }
 
 /** Actual, forecast and prior-year revenue of a scope for every available month. */
-export function scopeTrend(
-  dataset: Dataset,
-  scope: Scope = {}
-): Array<TrendPoint> {
+export function scopeTrend(dataset: Dataset, scope: Scope): Array<TrendPoint> {
   return dataset.meta.periods.map((period) => {
     const { actual, forecast, priorYear } = sumFacts(dataset, period, scope)
     return { period, actual, forecast, priorYear }
@@ -303,7 +291,7 @@ export interface CitedAnomaly {
 /** Anomalies annotated by the source for the markets in scope, in chronological order. Not calculated. */
 export function sourceAnomalies(
   dataset: Dataset,
-  scope: Scope = {}
+  scope: Scope
 ): Array<CitedAnomaly> {
   return marketsInScope(dataset, scope)
     .flatMap((market) =>

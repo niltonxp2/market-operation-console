@@ -1,16 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { useEffect } from "react"
 import { ConsoleShell } from "@/features/dashboard/console-shell"
-import {
-  dashboardState,
-  isNormalized,
-  normalizeDashboardSearch,
-  parseDashboardSearch,
-} from "@/features/dashboard/dashboard-search"
+import { parseDashboardSearch } from "@/features/dashboard/dashboard-search"
 import {
   ConsoleLoadError,
   DatasetRejected,
 } from "@/features/dashboard/load-errors"
+import { useDashboardState } from "@/features/dashboard/use-dashboard-state"
 import { getConsoleData } from "@/market-data/console-data"
 import type { Dataset } from "@/market-data/dataset"
 
@@ -30,22 +25,6 @@ function ConsoleRoute() {
 }
 
 function Dashboard({ dataset, locale }: { dataset: Dataset; locale: string }) {
-  const search = Route.useSearch()
-  const navigate = Route.useNavigate()
-  // Search validation cannot see the dataset, so compatibility is normalized
-  // here: the page renders the normalized state and the URL is replaced to match.
-  const normalized = normalizeDashboardSearch(dataset, search)
-  const needsReplace = !isNormalized(search, normalized)
-
-  useEffect(() => {
-    if (needsReplace) void navigate({ search: normalized, replace: true })
-  }, [needsReplace, normalized, navigate])
-
-  return (
-    <ConsoleShell
-      dataset={dataset}
-      locale={locale}
-      state={dashboardState(dataset, normalized)}
-    />
-  )
+  const state = useDashboardState(dataset)
+  return <ConsoleShell dataset={dataset} locale={locale} state={state} />
 }
