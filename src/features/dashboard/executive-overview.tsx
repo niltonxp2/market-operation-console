@@ -90,7 +90,7 @@ export function ExecutiveOverview({
             summary.attainment === null ? (
               <UnavailableValue reason="Forecast revenue is zero" />
             ) : (
-              formatPercent(summary.attainment, { locale })
+              formatPercent(summary.attainment, { locale, fractionDigits: 2 })
             )
           }
           indicator={
@@ -98,6 +98,7 @@ export function ExecutiveOverview({
               ratio={summary.variance}
               comparison="vs forecast"
               locale={locale}
+              fractionDigits={2}
             />
           }
           detail={`Calculated: ${money(summary.totals.actual)} actual against ${money(summary.totals.forecast)} forecast`}
@@ -124,11 +125,11 @@ export function ExecutiveOverview({
             <CardContent className="flex flex-col gap-2">
               <RevenueTrendChart
                 points={portfolioTrend(dataset)}
-                anomalyPeriods={[...new Set(anomalies.map((a) => a.period))]}
+                anomalies={anomalies}
                 currency={currency}
                 locale={locale}
                 title="Portfolio revenue trend"
-                description="Line chart of monthly portfolio actual, forecast and prior-year revenue. Months with a source anomaly are marked with a vertical line."
+                description="Line chart of monthly portfolio actual, forecast and prior-year revenue. Months with a source anomaly are marked with a vertical line naming the market."
               />
               <p className="text-xs text-muted-foreground">
                 Line style: actual solid, forecast dashed, prior year dotted.

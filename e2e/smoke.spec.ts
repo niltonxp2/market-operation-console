@@ -40,9 +40,7 @@ test.describe("with a German browser locale", () => {
 
     await page.goto("/")
 
-    await expect(page.locator("time[datetime='2026-05']").first()).toHaveText(
-      "Mai 2026"
-    )
+    await expect(page.getByText("Mai 2026").first()).toBeVisible()
     const revenue = page.getByRole("region", {
       name: "Portfolio revenue",
       exact: true,

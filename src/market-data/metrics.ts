@@ -57,6 +57,10 @@ function ratio(numerator: number, denominator: number): Ratio {
   return denominator === 0 ? null : numerator / denominator
 }
 
+function yearOnYearGrowth(totals: FactTotals): Ratio {
+  return ratio(totals.actual - totals.priorYear, totals.priorYear)
+}
+
 function latestOnly<T>(
   dataset: Dataset,
   period: Period,
@@ -93,10 +97,6 @@ export function marketSourceSnapshot(
   }))
 }
 
-export function portfolioRevenue(dataset: Dataset, period: Period): number {
-  return sumFacts(dataset, period).actual
-}
-
 export function portfolioSummary(
   dataset: Dataset,
   period: Period
@@ -105,7 +105,7 @@ export function portfolioSummary(
   return {
     period,
     totals,
-    growth: ratio(totals.actual - totals.priorYear, totals.priorYear),
+    growth: yearOnYearGrowth(totals),
     attainment: ratio(totals.actual, totals.forecast),
     variance: ratio(totals.actual - totals.forecast, totals.forecast),
     statusCounts: latestOnly(dataset, period, () => countStatuses(dataset)),
@@ -135,7 +135,7 @@ export function topMovers(
   const moves: Array<MarketMove> = []
   for (const market of dataset.markets) {
     const totals = sumFacts(dataset, period, market.id)
-    const growth = ratio(totals.actual - totals.priorYear, totals.priorYear)
+    const growth = yearOnYearGrowth(totals)
     if (growth === null) continue
     moves.push({
       marketId: market.id,

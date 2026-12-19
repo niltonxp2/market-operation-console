@@ -20,7 +20,7 @@ import {
 } from "@/market-data/format"
 import type { ChartConfig } from "@/components/ui/chart"
 import type { Period } from "@/market-data/dataset"
-import type { TrendPoint } from "@/market-data/metrics"
+import type { CitedAnomaly, TrendPoint } from "@/market-data/metrics"
 
 const chartConfig = {
   actual: { label: "Actual", color: "var(--chart-1)" },
@@ -30,8 +30,8 @@ const chartConfig = {
 
 interface RevenueTrendChartProps {
   points: Array<TrendPoint>
-  /** Months carrying a source anomaly annotation. */
-  anomalyPeriods: ReadonlyArray<Period>
+  /** Source anomalies to mark, labelled with the market that reported them. */
+  anomalies: ReadonlyArray<CitedAnomaly>
   currency: string
   locale: string
   title: string
@@ -41,7 +41,7 @@ interface RevenueTrendChartProps {
 /** Actual, forecast and prior-year revenue over time, on the shadcn Chart container. */
 export function RevenueTrendChart({
   points,
-  anomalyPeriods,
+  anomalies,
   currency,
   locale,
   title,
@@ -99,14 +99,14 @@ export function RevenueTrendChart({
             />
           }
         />
-        {anomalyPeriods.map((period) => (
+        {anomalies.map((anomaly) => (
           <ReferenceLine
-            key={period}
-            x={period}
+            key={`${anomaly.marketId}-${anomaly.period}`}
+            x={anomaly.period}
             stroke="var(--source-anomaly-foreground)"
             strokeDasharray="2 2"
             label={{
-              value: "⚑ Source anomaly",
+              value: `⚑ ${anomaly.marketName} source anomaly`,
               position: "insideTopRight",
               fill: "var(--source-anomaly-foreground)",
               fontSize: 11,

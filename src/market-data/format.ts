@@ -32,34 +32,37 @@ export function formatCurrency(
   }).format(amount)
 }
 
-/** Formats a YYYY-MM period in UTC so the label never shifts with the viewer's time zone. */
-export function formatMonth(period: Period, locale: string): string {
+function formatPeriod(
+  period: Period,
+  locale: string,
+  options: Intl.DateTimeFormatOptions
+): string {
   const [year, month] = period.split("-").map(Number)
   return new Intl.DateTimeFormat(locale, {
-    month: "long",
-    year: "numeric",
+    ...options,
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, 1)))
 }
 
+/** Formats a YYYY-MM period in UTC so the label never shifts with the viewer's time zone. */
+export function formatMonth(period: Period, locale: string): string {
+  return formatPeriod(period, locale, { month: "long", year: "numeric" })
+}
+
 export function formatShortMonth(period: Period, locale: string): string {
-  const [year, month] = period.split("-").map(Number)
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    year: "2-digit",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, 1)))
+  return formatPeriod(period, locale, { month: "short", year: "2-digit" })
 }
 
 /** Formats a ratio (0.073 → "7.3%"); `signed` adds an explicit + or − sign. */
 export function formatPercent(
   ratio: number,
-  options: { locale: string; signed?: boolean }
+  options: { locale: string; signed?: boolean; fractionDigits?: number }
 ): string {
+  const digits = options.fractionDigits ?? 1
   return new Intl.NumberFormat(options.locale, {
     style: "percent",
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
     signDisplay: options.signed ? "exceptZero" : "auto",
   }).format(ratio)
 }

@@ -12,28 +12,32 @@ import { Badge } from "@/components/ui/badge"
 import { formatPercent } from "@/market-data/format"
 import type { Ratio, SourceStatus } from "@/market-data/metrics"
 
+const directionDisplay = {
+  positive: { variant: "variance-positive", Icon: ArrowUpRightIcon },
+  negative: { variant: "variance-negative", Icon: ArrowDownRightIcon },
+  zero: { variant: "variance-zero", Icon: EqualIcon },
+} as const
+
 /** A calculated change, e.g. growth or forecast variance, signalled by icon and sign as well as color. */
 export function CalculatedChange({
   ratio,
   comparison,
   locale,
+  fractionDigits,
 }: {
   ratio: Ratio
   comparison: string
   locale: string
+  fractionDigits?: number
 }) {
   if (ratio === null) return <UnavailableValue />
-  const direction = ratio > 0 ? "positive" : ratio < 0 ? "negative" : "zero"
-  const Icon =
-    direction === "positive"
-      ? ArrowUpRightIcon
-      : direction === "negative"
-        ? ArrowDownRightIcon
-        : EqualIcon
+  const { variant, Icon } =
+    directionDisplay[ratio > 0 ? "positive" : ratio < 0 ? "negative" : "zero"]
   return (
-    <Badge variant={`variance-${direction}`} className="tabular-nums">
+    <Badge variant={variant} className="tabular-nums">
       <Icon aria-hidden="true" data-icon="inline-start" />
-      {formatPercent(ratio, { locale, signed: true })} {comparison}
+      {formatPercent(ratio, { locale, signed: true, fractionDigits })}{" "}
+      {comparison}
     </Badge>
   )
 }
@@ -46,10 +50,17 @@ export function UnavailableValue({
   reason?: string
 }) {
   return (
-    <Badge variant="variance-unavailable" title={reason}>
-      <BanIcon aria-hidden="true" data-icon="inline-start" />
-      {label}
-    </Badge>
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <Badge variant="variance-unavailable">
+        <BanIcon aria-hidden="true" data-icon="inline-start" />
+        {label}
+      </Badge>
+      {reason && (
+        <span className="text-xs font-normal text-muted-foreground">
+          {reason}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -70,10 +81,6 @@ const statusDisplay = {
     Icon: CircleXIcon,
   },
 } as const
-
-export function sourceStatusLabel(status: SourceStatus): string {
-  return statusDisplay[status].label
-}
 
 /** The status reported by the source, never derived from calculated attainment. */
 export function SourceStatusBadge({ status }: { status: SourceStatus }) {

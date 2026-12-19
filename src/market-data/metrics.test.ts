@@ -1,20 +1,9 @@
 import { describe, expect, it } from "vitest"
 import starterData from "../../frontend-assignment-starter-pack/data.json"
 import { parseDataset } from "./dataset"
-import {
-  marketSourceSnapshot,
-  portfolioRevenue,
-  portfolioSummary,
-  topMovers,
-} from "./metrics"
+import { marketSourceSnapshot, portfolioSummary, topMovers } from "./metrics"
 
 const dataset = parseDataset(starterData)
-
-describe("portfolioRevenue", () => {
-  it("sums actual revenue across every market and product for a month", () => {
-    expect(portfolioRevenue(dataset, "2026-05")).toBe(22_850_419)
-  })
-})
 
 describe("portfolioSummary", () => {
   it("derives attainment from summed actual and forecast, not from market ratios", () => {

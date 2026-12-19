@@ -22,8 +22,8 @@ test("opens the executive overview on May 2026 portfolio figures", async ({
   await expect(growth).toContainText("USD 21,294,644")
 
   const attainment = page.getByRole("region", { name: "Forecast attainment" })
-  await expect(attainment).toContainText("100.4%")
-  await expect(attainment).toContainText("+0.4% vs forecast")
+  await expect(attainment).toContainText("100.45%")
+  await expect(attainment).toContainText("+0.45% vs forecast")
   await expect(attainment).toContainText("USD 22,748,448 forecast")
 
   const attention = page.getByRole("region", {
