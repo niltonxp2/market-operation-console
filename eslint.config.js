@@ -1,9 +1,11 @@
 //  @ts-check
 
 import { tanstackConfig } from "@tanstack/eslint-config"
+import reactHooks from "eslint-plugin-react-hooks"
 
 export default [
   ...tanstackConfig,
+  reactHooks.configs.flat["recommended-latest"],
   {
     rules: {
       "import/no-cycle": "off",
@@ -16,6 +18,22 @@ export default [
     },
   },
   {
-    ignores: ["eslint.config.js", ".prettierrc"],
+    // shadcn primitives are generated; keep them byte-compatible with the CLI diff workflow.
+    files: ["src/components/ui/**"],
+    rules: { "@typescript-eslint/consistent-type-imports": "off" },
+  },
+  {
+    ignores: [
+      ".agents/**",
+      ".scratch/**",
+      "eslint.config.js",
+      ".prettierrc",
+      ".output/**",
+      "frontend-assignment-starter-pack/**",
+      "src/routeTree.gen.ts",
+      "scripts/**",
+      "playwright-report/**",
+      "test-results/**",
+    ],
   },
 ]

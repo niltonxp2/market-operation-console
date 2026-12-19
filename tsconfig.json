@@ -4,8 +4,11 @@
     "**/*.tsx",
     "eslint.config.js",
     "prettier.config.js",
-    "vite.config.ts"
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts"
   ],
+  "exclude": ["node_modules", ".output", "frontend-assignment-starter-pack"],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",

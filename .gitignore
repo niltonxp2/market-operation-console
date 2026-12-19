@@ -14,3 +14,7 @@ todos.json
 
 # typescript
 *.tsbuildinfo
+
+# test output
+playwright-report
+test-results

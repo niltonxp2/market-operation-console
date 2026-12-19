@@ -1,21 +1,37 @@
-# TanStack Start + shadcn/ui
+# Market Operations Console
 
-This is a template for a new TanStack Start project with React, TypeScript, and shadcn/ui.
+A front-end console over the canonical starter dataset in [`frontend-assignment-starter-pack/`](./frontend-assignment-starter-pack/README.md).
 
-## Adding components
+## Commands
 
-To add components to your app, run the following command:
+Requires Node 22+ and npm.
 
-```bash
-npx shadcn@latest add button
-```
+| Command                  | What it does                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| `npm ci`                 | Install the locked dependencies                                                  |
+| `npm run dev`            | Development server on http://localhost:3000                                      |
+| `npm run build`          | Node/Nitro production build into `.output/`                                      |
+| `npm start`              | Serve the production build (`PORT` defaults to 3000)                             |
+| `npm run lint`           | ESLint (TypeScript and React Hooks rules)                                        |
+| `npm run format:check`   | Prettier check (`npm run format` to write)                                       |
+| `npm run typecheck`      | Strict TypeScript                                                                |
+| `npm run check:contrast` | WCAG AA contrast check for every theme token pair                                |
+| `npm test`               | Vitest unit tests                                                                |
+| `npm run test:e2e`       | Playwright smoke tests against the production server (run `npm run build` first) |
+| `npm run verify`         | All of the above in order                                                        |
 
-This will place the ui components in the `components` directory.
+Run `npx playwright install chromium` once before the first end-to-end run.
 
-## Using components
+## Stack
 
-To use the components in your app, import them as follows:
+React 19 with React Compiler, TanStack Start and Router on Vite, strict TypeScript, Nitro for the Node production server, Zod at the data boundary, and shadcn/ui on Radix with Tailwind CSS v4 ([ADR 0001](./docs/adr/0001-shadcn-ui-on-radix-with-tailwind-tokens.md)).
 
-```tsx
-import { Button } from "@/components/ui/button";
-```
+## Source data
+
+The starter dataset is read only on the server, through a typed boundary ([`src/market-data/`](./src/market-data/)). It is validated once per process: shape, unique identifiers, chronological months, a latest month that is the final month, references from markets, anomalies and fact rows to known regions, markets, products and months, and exactly one fact row per market × product × month. If any check fails, the console withholds figures and shows an error rather than presenting plausible but incorrect numbers. The route loader serves only validated data.
+
+Figures stay in source USD and are never converted. Numbers and month labels are formatted for the locale requested by the browser's `Accept-Language` header; month labels are computed in UTC so they do not shift with the viewer's time zone.
+
+## Theme
+
+Colors are semantic CSS variables in [`src/styles.css`](./src/styles.css) (light theme only; tokens are structured so a dark theme can be added). Besides the shadcn tokens, the theme defines surface/foreground pairs for source status (on track, at risk, off track), calculated variance (positive, negative, zero, unavailable), user alert match, source anomaly and assistant interpretation, plus a five-color chart palette. `npm run check:contrast` enforces 4.5:1 for each text pair and 3:1 for chart marks.
