@@ -11,7 +11,7 @@ test("opens the executive overview on May 2026 portfolio figures", async ({
   await expect(page.getByText("Latest available month: May 2026")).toBeVisible()
 
   const revenue = page.getByRole("region", {
-    name: "Portfolio revenue",
+    name: "Revenue",
     exact: true,
   })
   await expect(revenue).toContainText("USD 22.9M")

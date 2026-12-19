@@ -13,8 +13,9 @@ import {
 } from "@/market-data/format"
 import {
   marketSourceSnapshot,
-  portfolioSummary,
-  portfolioTrend,
+  scopeBreakdown,
+  scopeSummary,
+  scopeTrend,
   sourceAnomalies,
   topMovers,
 } from "@/market-data/metrics"
@@ -24,55 +25,47 @@ import {
   SourceStatusBadge,
   UnavailableValue,
 } from "./metric-indicators"
+import { DrillLink, breakdownTitle, scopeLabel } from "./drill-path"
 import { RevenueTrendChart } from "./revenue-trend-chart"
 import type { ReactNode } from "react"
 import type { Dataset, Period } from "@/market-data/dataset"
-import type { MarketMove } from "@/market-data/metrics"
+import type { MarketMove, Scope, ScopeSummary } from "@/market-data/metrics"
 
 interface ExecutiveOverviewProps {
   dataset: Dataset
+  scope: Scope
   period: Period
   locale: string
 }
 
 export function ExecutiveOverview({
   dataset,
+  scope,
   period,
   locale,
 }: ExecutiveOverviewProps) {
   const { currency } = dataset.meta
-  const summary = portfolioSummary(dataset, period)
-  const movers = topMovers(dataset, period, 3)
-  const anomalies = sourceAnomalies(dataset)
+  const summary = scopeSummary(dataset, scope, period)
+  const breakdown = scopeBreakdown(dataset, scope, period)
+  const showMovers = scope.marketId === undefined
+  const movers = topMovers(dataset, period, 3, scope)
+  const anomalies = sourceAnomalies(dataset, scope)
+  const label = scopeLabel(dataset, scope)
   const monthLabel = formatMonth(period, locale)
-  const isLatest = period === dataset.meta.latestPeriod
   const money = (amount: number, compact = false) =>
     formatCurrency(amount, { currency, locale, compact })
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-xl font-semibold">
-          Executive overview
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {isLatest ? "Latest available month" : "Selected month"}:{" "}
-          <time dateTime={period} className="font-medium text-foreground">
-            {monthLabel}
-          </time>{" "}
-          · portfolio of {dataset.markets.length} markets
-        </p>
-      </div>
-
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
-          id="portfolio-revenue"
-          title="Portfolio revenue"
+          id="scope-revenue"
+          title="Revenue"
           value={money(summary.totals.actual, true)}
-          detail={`${money(summary.totals.actual)} actual revenue across all markets and products`}
+          detail={`${money(summary.totals.actual)} actual revenue in ${monthLabel}`}
         />
         <MetricCard
-          id="portfolio-growth"
+          id="scope-growth"
           title="Growth vs prior year"
           value={
             summary.growth === null ? (
@@ -103,18 +96,23 @@ export function ExecutiveOverview({
           }
           detail={`Calculated: ${money(summary.totals.actual)} actual against ${money(summary.totals.forecast)} forecast`}
         />
-        <StatusCountsCard counts={summary.statusCounts} />
+        <SourceStatusCard
+          dataset={dataset}
+          scope={scope}
+          period={period}
+          counts={summary.statusCounts}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section
-          aria-labelledby="portfolio-trend-title"
-          className="lg:col-span-2"
+          aria-labelledby="scope-trend-title"
+          className={breakdown.length > 0 ? "lg:col-span-2" : "lg:col-span-3"}
         >
           <Card className="h-full">
             <CardHeader>
-              <CardTitle id="portfolio-trend-title">
-                <h3>Portfolio revenue trend</h3>
+              <CardTitle id="scope-trend-title">
+                <h3>{label} revenue trend</h3>
               </CardTitle>
               <CardDescription>
                 Actual, forecast and prior-year revenue in source {currency},{" "}
@@ -124,12 +122,12 @@ export function ExecutiveOverview({
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
               <RevenueTrendChart
-                points={portfolioTrend(dataset)}
+                points={scopeTrend(dataset, scope)}
                 anomalies={anomalies}
                 currency={currency}
                 locale={locale}
-                title="Portfolio revenue trend"
-                description="Line chart of monthly portfolio actual, forecast and prior-year revenue. Months with a source anomaly are marked with a vertical line naming the market."
+                title={`${label} revenue trend`}
+                description={`Line chart of monthly ${label} actual, forecast and prior-year revenue. Months with a source anomaly are marked with a vertical line naming the market.`}
               />
               <p className="text-xs text-muted-foreground">
                 Line style: actual solid, forecast dashed, prior year dotted.
@@ -138,7 +136,7 @@ export function ExecutiveOverview({
             {anomalies.length > 0 && (
               <CardFooter className="flex-col items-start gap-2">
                 <h4 className="text-sm font-medium">
-                  Source anomalies (reported, not calculated)
+                  Source anomalies (reported for whole markets, not calculated)
                 </h4>
                 <ul className="flex flex-col gap-2">
                   {anomalies.map((anomaly) => (
@@ -162,23 +160,65 @@ export function ExecutiveOverview({
           </Card>
         </section>
 
+        {breakdown.length > 0 && (
+          <section aria-labelledby="scope-breakdown-title">
+            <Card className="h-full">
+              <CardHeader>
+                <CardTitle id="scope-breakdown-title">
+                  <h3>{breakdownTitle(dataset, scope)}</h3>
+                </CardTitle>
+                <CardDescription>
+                  Revenue and calculated variance vs forecast in {monthLabel};
+                  select one to drill down
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="flex flex-col gap-3">
+                  {breakdown.map((row) => (
+                    <li
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                    >
+                      <div className="flex flex-col">
+                        <DrillLink scope={row.scope}>{row.name}</DrillLink>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {money(row.totals.actual, true)} actual
+                        </span>
+                      </div>
+                      <CalculatedChange
+                        ratio={row.variance}
+                        comparison="vs forecast"
+                        locale={locale}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          </section>
+        )}
+      </div>
+
+      {showMovers && (
         <section aria-labelledby="top-movers-title">
-          <Card className="h-full">
+          <Card>
             <CardHeader>
               <CardTitle id="top-movers-title">
                 <h3>Top movers</h3>
               </CardTitle>
               <CardDescription>
-                Markets with the largest calculated revenue growth vs prior year
-                in {monthLabel}
+                Markets{scope.regionId === undefined ? "" : ` in ${label}`} with
+                the largest calculated revenue growth vs prior year in{" "}
+                {monthLabel}
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col gap-4">
+            <CardContent className="grid gap-6 md:grid-cols-2">
               <MoverList
                 title="Largest gains"
                 emptyText="No market grew year on year."
                 moves={movers.gainers}
                 dataset={dataset}
+                scope={scope}
                 period={period}
                 locale={locale}
                 money={money}
@@ -188,6 +228,7 @@ export function ExecutiveOverview({
                 emptyText="No market declined year on year."
                 moves={movers.decliners}
                 dataset={dataset}
+                scope={scope}
                 period={period}
                 locale={locale}
                 money={money}
@@ -195,7 +236,7 @@ export function ExecutiveOverview({
             </CardContent>
           </Card>
         </section>
-      </div>
+      )}
     </div>
   )
 }
@@ -235,11 +276,49 @@ function MetricCard({
   )
 }
 
-function StatusCountsCard({
+function SourceStatusCard({
+  dataset,
+  scope,
+  period,
   counts,
 }: {
-  counts: ReturnType<typeof portfolioSummary>["statusCounts"]
+  dataset: Dataset
+  scope: Scope
+  period: Period
+  counts: ScopeSummary["statusCounts"]
 }) {
+  if (scope.marketId !== undefined) {
+    const source = marketSourceSnapshot(
+      dataset,
+      scope.marketId,
+      period,
+      scope.productId
+    )
+    return (
+      <section aria-labelledby="source-status-title">
+        <Card className="h-full">
+          <CardHeader>
+            <CardTitle id="source-status-title">
+              <h3>Source status</h3>
+            </CardTitle>
+            <CardDescription>Status as reported by the source</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {source.available ? (
+              <>
+                <SourceStatusBadge status={source.value.status} />
+                <p className="text-muted-foreground">
+                  Synthetic market share {source.value.sharePct}%
+                </p>
+              </>
+            ) : (
+              <UnavailableValue reason={`${source.reason}.`} />
+            )}
+          </CardContent>
+        </Card>
+      </section>
+    )
+  }
   return (
     <section aria-labelledby="source-status-title">
       <Card className="h-full">
@@ -286,6 +365,7 @@ function MoverList({
   emptyText,
   moves,
   dataset,
+  scope,
   period,
   locale,
   money,
@@ -294,6 +374,7 @@ function MoverList({
   emptyText: string
   moves: Array<MarketMove>
   dataset: Dataset
+  scope: Scope
   period: Period
   locale: string
   money: (amount: number) => string
@@ -306,14 +387,27 @@ function MoverList({
       ) : (
         <ol className="flex flex-col gap-2">
           {moves.map((move) => {
-            const source = marketSourceSnapshot(dataset, move.marketId, period)
+            const source = marketSourceSnapshot(
+              dataset,
+              move.marketId,
+              period,
+              scope.productId
+            )
             return (
               <li
                 key={move.marketId}
                 className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
               >
                 <div className="flex flex-col">
-                  <span className="font-medium">{move.marketName}</span>
+                  <DrillLink
+                    scope={{
+                      regionId: move.regionId,
+                      marketId: move.marketId,
+                      productId: scope.productId,
+                    }}
+                  >
+                    {move.marketName}
+                  </DrillLink>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {money(move.actual)} vs {money(move.priorYear)}
                   </span>

@@ -32,6 +32,12 @@ export function formatCurrency(
   }).format(amount)
 }
 
+export function formatNumber(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(
+    value
+  )
+}
+
 function formatPeriod(
   period: Period,
   locale: string,

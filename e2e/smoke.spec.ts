@@ -1,14 +1,5 @@
 import { expect, test } from "@playwright/test"
-import type { Page } from "@playwright/test"
-
-function collectBrowserErrors(page: Page): Array<string> {
-  const errors: Array<string> = []
-  page.on("pageerror", (error) => errors.push(error.message))
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text())
-  })
-  return errors
-}
+import { collectBrowserErrors } from "./browser-errors"
 
 test("shows the latest month and portfolio revenue without browser errors", async ({
   page,
@@ -22,7 +13,7 @@ test("shows the latest month and portfolio revenue without browser errors", asyn
   ).toBeVisible()
   await expect(page.getByText("Latest available month: May 2026")).toBeVisible()
   const revenue = page.getByRole("region", {
-    name: "Portfolio revenue",
+    name: "Revenue",
     exact: true,
   })
   await expect(revenue).toContainText("USD 22,850,419")
@@ -42,7 +33,7 @@ test.describe("with a German browser locale", () => {
 
     await expect(page.getByText("Mai 2026").first()).toBeVisible()
     const revenue = page.getByRole("region", {
-      name: "Portfolio revenue",
+      name: "Revenue",
       exact: true,
     })
     await expect(revenue).toContainText("22.850.419 USD")
