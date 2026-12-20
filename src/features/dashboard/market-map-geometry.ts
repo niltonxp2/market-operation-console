@@ -1,6 +1,7 @@
 import { geoEqualEarth, geoPath } from "d3-geo"
 import { feature } from "topojson-client"
 import countriesTopology from "world-atlas/countries-110m.json"
+import { MAP_HEIGHT, MAP_WIDTH } from "./market-map-data"
 import type { GeometryCollection, Topology } from "topojson-specification"
 import type { Dataset } from "@/market-data/dataset"
 
@@ -35,9 +36,6 @@ const isoNumericByAlpha3: ReadonlyMap<string, string> = new Map([
   ["MEX", "484"],
   ["USA", "840"],
 ])
-
-export const MAP_WIDTH = 960
-export const MAP_HEIGHT = 470
 
 export interface CountryShape {
   /** ISO 3166-1 numeric code; a few disputed territories have none. */

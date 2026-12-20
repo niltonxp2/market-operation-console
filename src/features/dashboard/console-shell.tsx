@@ -1,3 +1,4 @@
+import { SectionBoundary } from "@/components/section-boundary"
 import { MarketAlerts } from "@/features/alerts/market-alerts"
 import { AssistantPanel } from "@/features/assistant/assistant-panel"
 import { formatMonth } from "@/market-data/format"
@@ -77,15 +78,19 @@ export function ConsoleShell({ dataset, locale, state }: ConsoleShellProps) {
             />
           )}
           {scope.marketId === undefined && (
-            <MarketMap
-              dataset={dataset}
-              scope={scope}
-              period={period}
-              locale={locale}
-              kpi={mapKpi}
-            />
+            <SectionBoundary name="Market map">
+              <MarketMap
+                dataset={dataset}
+                scope={scope}
+                period={period}
+                locale={locale}
+                kpi={mapKpi}
+              />
+            </SectionBoundary>
           )}
-          <MarketAlerts dataset={dataset} period={period} locale={locale} />
+          <SectionBoundary name="My market alerts">
+            <MarketAlerts dataset={dataset} period={period} locale={locale} />
+          </SectionBoundary>
         </main>
         {/* Outside <main>: assistant interpretation is not authoritative data. */}
         <AssistantPanel

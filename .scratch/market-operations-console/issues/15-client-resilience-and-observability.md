@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each dashboard card (trend, map, heatmap, peer comparison, alerts) and the assistant panel sit behind their own error boundary. A failure shows a persistent, accessible shadcn Alert naming the card, with a retry that remounts it. The rest of the console and the conversation stay usable.
-- [ ] A small reporter module records LCP, INP and CLS (via `web-vitals`), React render errors from the boundaries, and `window` `error` / `unhandledrejection` events. The default sink is `navigator.sendBeacon` to a stub server route that only acknowledges, falling back to `console` in development. No question text, answer text or form input is included.
-- [ ] Reporting is fire-and-forget and never blocks rendering or the SSE stream.
-- [ ] Vitest: a card that throws renders its fallback while a sibling card still renders, and retry recovers. The reporter receives the error without user content.
-- [ ] The README states what is wired up and what a real sink (e.g. Sentry, an OpenTelemetry collector) would replace.
+- [x] Each dashboard card (trend, map, heatmap, peer comparison, alerts) and the assistant panel sit behind their own error boundary. A failure shows a persistent, accessible shadcn Alert naming the card, with a retry that remounts it. The rest of the console and the conversation stay usable.
+- [x] A small reporter module records LCP, INP and CLS (via `web-vitals`), React render errors from the boundaries, and `window` `error` / `unhandledrejection` events. The default sink is `navigator.sendBeacon` to a stub server route that only acknowledges, falling back to `console` in development. No question text, answer text or form input is included.
+- [x] Reporting is fire-and-forget and never blocks rendering or the SSE stream.
+- [x] Vitest: a card that throws renders its fallback while a sibling card still renders, and retry recovers. The reporter receives the error without user content.
+- [x] The README states what is wired up and what a real sink (e.g. Sentry, an OpenTelemetry collector) would replace.

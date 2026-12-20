@@ -17,12 +17,13 @@ Requires Node 22+ and npm.
 | `npm run typecheck`        | Strict TypeScript                                                                |
 | `npm run check:contrast`   | WCAG AA contrast check for every theme token pair                                |
 | `npm test`                 | Vitest unit tests                                                                |
+| `npm run check:bundle`     | Client JavaScript size per chunk against the [budget](#performance-budget)       |
 | `npm run test:e2e`         | Playwright smoke tests against the production server (run `npm run build` first) |
 | `npm run test:journey`     | Only the [demo journey](#demo-journey), against the production server            |
 | `npm run test:journey:dev` | The demo journey against the Vite dev server                                     |
 | `npm run verify`           | All of the above in order                                                        |
 
-The [CI workflow](.github/workflows/ci.yml) runs the same gate on every push and pull request on Node 22: lint, format check, typecheck, contrast check and Vitest first, then the production build and the Playwright suite against the production server with `CI=true`. When it fails, the Playwright HTML report and traces are uploaded as the `playwright-report` artifact.
+The [CI workflow](.github/workflows/ci.yml) runs the same gate on every push and pull request on Node 22: lint, format check, typecheck, contrast check and Vitest first, then the production build, the [bundle budget check](#performance-budget) and the Playwright suite against the production server with `CI=true`. When it fails, the Playwright HTML report and traces are uploaded as the `playwright-report` artifact.
 
 Run `npx playwright install chromium` once before the first end-to-end run. Playwright starts its own server on port 4173 (`npm start`, or `vite dev` when `E2E_TARGET=dev`) and reuses one already listening there outside CI, so stop any stale server on that port before a run. The other end-to-end specs are tuned for the production server.
 
@@ -173,6 +174,68 @@ Dates in a question (`2026-03`, "March 2026", "March", "Q1 2026", "2025", "this/
 - **Contrast**: `npm run check:contrast` enforces WCAG AA for every token pair (see [Theme](#theme)).
 - **Announcements**: the assistant has one polite status region; streamed tokens are not announced, and failures are persistent alerts.
 - **Motion**: chart animation is off when the browser asks for reduced motion.
+
+## Resilience and observability
+
+**Error boundaries.** Each dashboard card (revenue trend, market map, forecast variance heatmap, peer comparison, market alerts), the assistant panel and each assistant answer sit behind their own [`SectionBoundary`](./src/components/section-boundary.tsx). A render failure replaces only that section with a persistent alert naming it and a **Retry** that remounts it; the rest of the console keeps working. The conversation state lives outside the assistant's boundary, so a failed render never loses earlier answers or interrupts a streaming one. A failure while loading the route still shows the route-level error page.
+
+**Reporting.** [`src/observability/reporter.ts`](./src/observability/reporter.ts) is the single client reporter. It records:
+
+- Core Web Vitals LCP, INP and CLS, via `web-vitals` (loaded lazily after hydration).
+- React render errors caught by the boundaries, with the boundary name and component stack.
+- `window` `error` and `unhandledrejection` events.
+
+Errors are reported by name and stack-frame locations only, never by message, because messages can embed what the user typed; no question text, answer text or form input is ever sent. Reporting is fire-and-forget: events are queued, sent in batches after a second (or immediately when the page is hidden), and a failing sink is swallowed, so it never blocks rendering or the assistant stream.
+
+The sink is one function. In development it logs to the console; in production it batches events into `navigator.sendBeacon` to [`POST /api/telemetry`](./src/routes/api/telemetry.ts), a stub that only answers 204 and stores nothing. A real deployment would swap the sink with `setTelemetrySink` for Sentry (`captureException` plus its web-vitals integration) or an OpenTelemetry collector (OTLP logs and metrics), and add release tagging, source maps for the stack frames, sampling and session context, none of which is wired up here.
+
+## Performance budget
+
+[`scripts/check-bundle.mjs`](./scripts/check-bundle.mjs) (`npm run check:bundle`, after `npm run build`) prints each client chunk's raw, gzip and brotli size. It also marks each chunk **initial** or **lazy**. The initial set is everything the server's manifest preloads for the page, plus those chunks' static imports. The check fails when gzip sizes exceed:
+
+| Budget (gzip)         | Limit  | Now      |
+| --------------------- | ------ | -------- |
+| Initial JavaScript    | 250 KB | 241.1 KB |
+| Any single chunk      | 150 KB | 138.1 KB |
+| All client JavaScript | 450 KB | 418.9 KB |
+
+Before the split, everything except `web-vitals` loaded up front:
+
+|                 | Raw       | Gzip     | Brotli   |
+| --------------- | --------- | -------- | -------- |
+| Initial, before | 1316.8 KB | 404.3 KB | 341.9 KB |
+| Initial, after  | 770.7 KB  | 241.1 KB | 209.5 KB |
+| All JS, before  | 1324.8 KB | 407.4 KB | 344.7 KB |
+| All JS, after   | 1334.9 KB | 418.9 KB | 362.4 KB |
+
+The lazy chunks are Recharts with d3 (about 94 KB gzip; Rolldown names this shared chunk after a module in it, currently `use-prefers-reduced-motion-*.js`), the map's country shapes and projection (49 KB), the trend chart (15 KB), peer comparison (13 KB) and the variance heatmap (4 KB). React, the router and the cards that every view shows stay initial.
+
+**Splitting decisions.**
+
+- **What is split.** Four sections load on demand, all declared in [`lazy-sections.ts`](./src/features/dashboard/lazy-sections.ts) with [`lazyWithPreload`](./src/lib/lazy-with-preload.tsx):
+  - The map's SVG drawing ([`market-map-shapes.tsx`](./src/features/dashboard/market-map-shapes.tsx), with the world geometry and projection). The map card's KPI toggle, legend and accessible table stay initial.
+  - The trend chart (Recharts). Its data table stays initial.
+  - The analyst-only variance heatmap and peer comparison cards.
+- **Executive view.** It still needs the chart and the map, but they no longer block the entry and route chunks. The analyst-only cards are never loaded unless the user opens that view.
+- **No skeletons on first load.** The server awaits every section before rendering, so the HTML always holds the real content. The client entry, [`src/client.tsx`](./src/client.tsx) (TanStack Start's default entry plus one step), loads the sections the URL shows before hydrating. Those chunks are fetched alongside the route chunks.
+  - This is needed because a section that is still loading would lose its server HTML to its Skeleton on any update during hydration. The router's rewrite of a hand-edited URL is one such update.
+  - `lazyWithPreload` renders synchronously once a module has loaded, unlike `React.lazy`, which suspends on each type's first render.
+  - Doing this with a top-level `await` instead made Rolldown fragment the graph into about 25 chunks, adding 6.6 KB gzip.
+- **Client navigation.** Hovering or focusing the **Analyst** toggle preloads its cards. Until a section loads, a `Skeleton` holds the card's final height:
+  - Heatmap: the portfolio or region size.
+  - Peer comparison: with or without peers.
+  - Map: the map's aspect ratio.
+  - Trend chart: the chart's height.
+
+  The heights were measured at 390 px and 1440 px wide. The Skeleton is a `role="status"` with the section's name and does not pulse under reduced motion.
+
+- **Failure.** If a chunk fails to load, the section's error boundary shows its alert, and **Retry** requests the chunk again.
+
+**Measured effect** (production server, Chromium, Playwright):
+
+- CLS stays at or below 0.0073 in both views on desktop and mobile, with and without peers and region scope.
+- No long task comes from the split; the remaining ~75 ms task is hydration.
+- With three peers, the peer radar's first render adds one ~245 ms task. It is Recharts rendering the radar, not code loading.
 
 ## Demo journey
 

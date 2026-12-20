@@ -7,6 +7,7 @@ import {
   RotateCcwIcon,
   SquareIcon,
 } from "lucide-react"
+import { SectionBoundary } from "@/components/section-boundary"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -110,7 +111,30 @@ export function AssistantPanel({
   /** Overrides the network for tests. */
   fetch?: typeof fetch
 }) {
-  const { turns, busy, ask, stop, retry } = useAssistant(fetchImpl)
+  // Held outside the boundary so a render failure never loses the conversation
+  // or interrupts a streaming answer.
+  const assistant = useAssistant(fetchImpl)
+  return (
+    <SectionBoundary name="Demo assistant" className={className}>
+      <AssistantView
+        className={className}
+        evidence={evidence}
+        assistant={assistant}
+      />
+    </SectionBoundary>
+  )
+}
+
+function AssistantView({
+  className,
+  evidence,
+  assistant,
+}: {
+  className?: string
+  evidence?: CitationEvidenceContext
+  assistant: ReturnType<typeof useAssistant>
+}) {
+  const { turns, busy, ask, stop, retry } = assistant
   const [draft, setDraft] = useState("")
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const headingId = useId()
@@ -170,11 +194,13 @@ export function AssistantPanel({
                 <span className="sr-only">You asked: </span>
                 {turn.question}
               </p>
-              <AnswerView
-                turn={turn}
-                evidence={evidence}
-                onRetry={index === turns.length - 1 ? retryAnswer : undefined}
-              />
+              <SectionBoundary name="Assistant answer">
+                <AnswerView
+                  turn={turn}
+                  evidence={evidence}
+                  onRetry={index === turns.length - 1 ? retryAnswer : undefined}
+                />
+              </SectionBoundary>
             </li>
           ))}
         </ol>

@@ -1,3 +1,6 @@
+import { Suspense } from "react"
+import { SectionBoundary } from "@/components/section-boundary"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Card,
   CardContent,
@@ -14,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
 import { formatCurrency, formatMonth, formatNumber } from "@/market-data/format"
 import {
   marketSourceSnapshot,
@@ -21,10 +25,9 @@ import {
   scopeSummary,
 } from "@/market-data/metrics"
 import { DrillLink, breakdownTitle, scopeLabel } from "./drill-path"
+import { PeerComparison, VarianceHeatmap } from "./lazy-sections"
 import { FactCells, RatioCells, RatioValue } from "./monthly-history-table"
-import { PeerComparison } from "./peer-comparison"
 import { RevenueTrendCard } from "./revenue-trend-card"
-import { VarianceHeatmap } from "./variance-heatmap"
 import {
   CalculatedChange,
   SourceStatusBadge,
@@ -116,13 +119,15 @@ export function AnalystView({
         </Card>
       </section>
 
-      <RevenueTrendCard
-        dataset={dataset}
-        scope={scope}
-        period={period}
-        locale={locale}
-        tableDefaultOpen={breakdown.length === 0}
-      />
+      <SectionBoundary name="Revenue trend">
+        <RevenueTrendCard
+          dataset={dataset}
+          scope={scope}
+          period={period}
+          locale={locale}
+          tableDefaultOpen={breakdown.length === 0}
+        />
+      </SectionBoundary>
 
       {breakdown.length > 0 && (
         <BreakdownTable
@@ -136,21 +141,69 @@ export function AnalystView({
         />
       )}
 
-      <VarianceHeatmap
-        dataset={dataset}
-        scope={scope}
-        period={period}
-        locale={locale}
-      />
+      <SectionBoundary name="Forecast variance heatmap">
+        <Suspense
+          fallback={
+            <CardSkeleton
+              label="Loading forecast variance heatmap"
+              className={
+                scope.regionId || scope.marketId
+                  ? "h-[746px] sm:h-[538px]"
+                  : "h-[1098px] sm:h-[890px]"
+              }
+            />
+          }
+        >
+          <VarianceHeatmap
+            dataset={dataset}
+            scope={scope}
+            period={period}
+            locale={locale}
+          />
+        </Suspense>
+      </SectionBoundary>
 
-      <PeerComparison
-        dataset={dataset}
-        peers={peers}
-        period={period}
-        productId={scope.productId}
-        locale={locale}
-      />
+      <SectionBoundary name="Peer comparison">
+        <Suspense
+          fallback={
+            <CardSkeleton
+              label="Loading peer comparison"
+              className={
+                peers ? "h-[1122px] sm:h-[994px]" : "h-[334px] sm:h-[226px]"
+              }
+            />
+          }
+        >
+          <PeerComparison
+            dataset={dataset}
+            peers={peers}
+            period={period}
+            productId={scope.productId}
+            locale={locale}
+          />
+        </Suspense>
+      </SectionBoundary>
     </div>
+  )
+}
+
+/**
+ * Holds a lazily loaded card's place at its typical rendered height, measured
+ * at 390 px and 1440 px wide; the card shrinks once its rows stop wrapping.
+ */
+function CardSkeleton({
+  label,
+  className,
+}: {
+  label: string
+  className: string
+}) {
+  return (
+    <Skeleton
+      role="status"
+      aria-label={label}
+      className={cn("w-full rounded-xl motion-reduce:animate-none", className)}
+    />
   )
 }
 

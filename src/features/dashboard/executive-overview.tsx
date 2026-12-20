@@ -1,4 +1,5 @@
 import { cn } from "cn"
+import { SectionBoundary } from "@/components/section-boundary"
 import {
   Card,
   CardContent,
@@ -44,6 +45,7 @@ export function ExecutiveOverview({
   const { currency } = dataset.meta
   const summary = scopeSummary(dataset, scope, period)
   const breakdown = scopeBreakdown(dataset, scope, period)
+  const trendSpan = cn("lg:col-span-3", breakdown.length > 0 && "lg:col-span-2")
   const showMovers = scope.marketId === undefined
   const movers = topMovers(dataset, period, 3, scope)
   const label = scopeLabel(dataset, scope)
@@ -101,16 +103,15 @@ export function ExecutiveOverview({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <RevenueTrendCard
-          dataset={dataset}
-          scope={scope}
-          period={period}
-          locale={locale}
-          className={cn(
-            "lg:col-span-3",
-            breakdown.length > 0 && "lg:col-span-2"
-          )}
-        />
+        <SectionBoundary name="Revenue trend" className={trendSpan}>
+          <RevenueTrendCard
+            dataset={dataset}
+            scope={scope}
+            period={period}
+            locale={locale}
+            className={trendSpan}
+          />
+        </SectionBoundary>
 
         {breakdown.length > 0 && (
           <section aria-labelledby="scope-breakdown-title">

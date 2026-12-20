@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router"
 import { ChevronDownIcon } from "lucide-react"
-import { useState } from "react"
+import { Suspense, useState } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,6 +16,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import { Skeleton } from "@/components/ui/skeleton"
 import { formatCurrency, formatMonth } from "@/market-data/format"
 import {
   scopeSummary,
@@ -24,9 +25,9 @@ import {
 } from "@/market-data/metrics"
 import { monthSearch } from "./dashboard-search"
 import { scopeLabel } from "./drill-path"
+import { RevenueTrendChart } from "./lazy-sections"
 import { CalculatedChange, SourceAnomalyBadge } from "./metric-indicators"
 import { MonthlyHistoryTable } from "./monthly-history-table"
-import { RevenueTrendChart } from "./revenue-trend-chart"
 import type { ReactNode } from "react"
 import type { Dataset, Period } from "@/market-data/dataset"
 import type { Scope } from "@/market-data/metrics"
@@ -108,23 +109,34 @@ export function RevenueTrendCard({
               </SelectedMeasure>
             </dl>
           </section>
-          <RevenueTrendChart
-            points={scopeTrend(dataset, scope)}
-            anomalies={anomalies}
-            selectedPeriod={period}
-            onSelectPeriod={(month) =>
-              void navigate({
-                search: (prev) => ({
-                  ...prev,
-                  month: monthSearch(dataset, month),
-                }),
-              })
+          <Suspense
+            fallback={
+              <Skeleton
+                role="status"
+                aria-label="Loading revenue trend chart"
+                // Matches the chart container's height.
+                className="h-72 w-full motion-reduce:animate-none"
+              />
             }
-            currency={currency}
-            locale={locale}
-            title={title}
-            description={`Line chart of monthly ${label} actual, forecast and prior-year revenue. ${monthLabel} is marked with a solid vertical line and a ringed point on the actual line. Months with a source anomaly are marked with a dashed vertical line naming the market. Select a point to view its month; the monthly data table below lists every value.`}
-          />
+          >
+            <RevenueTrendChart
+              points={scopeTrend(dataset, scope)}
+              anomalies={anomalies}
+              selectedPeriod={period}
+              onSelectPeriod={(month) =>
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    month: monthSearch(dataset, month),
+                  }),
+                })
+              }
+              currency={currency}
+              locale={locale}
+              title={title}
+              description={`Line chart of monthly ${label} actual, forecast and prior-year revenue. ${monthLabel} is marked with a solid vertical line and a ringed point on the actual line. Months with a source anomaly are marked with a dashed vertical line naming the market. Select a point to view its month; the monthly data table below lists every value.`}
+            />
+          </Suspense>
           <p className="text-xs text-muted-foreground">
             Line style: actual solid, forecast dashed, prior year dotted. The
             selected month has a solid vertical line and a ringed point.

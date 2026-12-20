@@ -11,6 +11,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatMonth } from "@/market-data/format"
 import { monthSearch } from "./dashboard-search"
+import { preloadAnalystCards } from "./lazy-sections"
 import type { DashboardState } from "./dashboard-search"
 import type { Dataset, Period } from "@/market-data/dataset"
 
@@ -114,7 +115,11 @@ export function DashboardControls({
           <BarChart3Icon data-icon="inline-start" aria-hidden="true" />
           Executive
         </ToggleGroupItem>
-        <ToggleGroupItem value="analyst">
+        <ToggleGroupItem
+          value="analyst"
+          onPointerEnter={preloadAnalystCards}
+          onFocus={preloadAnalystCards}
+        >
           <TableIcon data-icon="inline-start" aria-hidden="true" />
           Analyst
         </ToggleGroupItem>

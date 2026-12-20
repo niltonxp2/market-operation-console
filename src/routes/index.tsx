@@ -11,7 +11,15 @@ import type { Dataset } from "@/market-data/dataset"
 
 export const Route = createFileRoute("/")({
   validateSearch: parseDashboardSearch,
-  loader: () => getConsoleData(),
+  loader: async () => {
+    // The server renders lazily loaded sections in full, never their Skeleton.
+    if (import.meta.env.SSR) {
+      const { loadAllSections } =
+        await import("@/features/dashboard/lazy-sections")
+      await loadAllSections()
+    }
+    return getConsoleData()
+  },
   // The snapshot is immutable for the lifetime of the server process.
   staleTime: Infinity,
   component: ConsoleRoute,

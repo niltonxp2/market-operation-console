@@ -6,6 +6,17 @@ import type { Scope } from "@/market-data/metrics"
 
 type Market = Dataset["markets"][number]
 
+/** The map's SVG viewBox; the drawing loads on demand, so the layout reserves this ratio. */
+export const MAP_WIDTH = 960
+export const MAP_HEIGHT = 470
+
+export const UNAVAILABLE_PATTERN_ID = "market-map-unavailable"
+export const UNAVAILABLE_FILL = `url(#${UNAVAILABLE_PATTERN_ID})`
+export const COVERED_STROKE = "var(--map-covered-stroke)"
+export const OUTSIDE_FILL = "var(--map-outside-scope)"
+export const NO_COVERAGE_FILL = "var(--map-no-coverage)"
+export const NO_COVERAGE_STROKE = "var(--map-no-coverage-stroke)"
+
 export const mapKpiLabels: Readonly<Record<MapKpi, string>> = {
   revenue: "Revenue",
   growth: "Growth vs prior year",
