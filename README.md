@@ -2,11 +2,22 @@
 
 **Live demo:** https://market-operation-console.vercel.app
 
-A front-end console over the canonical starter dataset in [`frontend-assignment-starter-pack/`](./frontend-assignment-starter-pack/README.md).
+A front-end console over the canonical starter dataset in [`frontend-assignment-starter-pack/`](./frontend-assignment-starter-pack/README.md). See the [screenshots and video walkthrough](#screenshots).
 
-## Commands
+**Contents:** [Quick setup](#quick-setup) · [Architecture overview](#architecture-overview) · [Productionising](#productionising) · [Front-end approach & decisions](#front-end-approach--decisions) · [Accessibility](#accessibility) · [Testing](#testing) · [Key technical decisions](#key-technical-decisions) · [Engineering standards](#engineering-standards) · [How I used AI tools](#how-i-used-ai-tools) · [What I'd do differently with more time](#what-id-do-differently-with-more-time) · [Screenshots](#screenshots)
+
+## Quick setup
 
 Requires Node 22+ and npm.
+
+```sh
+npm ci
+npm run dev        # http://localhost:3000
+```
+
+For the production build: `npm run build && npm start`.
+
+### Commands
 
 | Command                    | What it does                                                                     |
 | -------------------------- | -------------------------------------------------------------------------------- |
@@ -38,7 +49,48 @@ The [live demo](https://market-operation-console.vercel.app) is hosted on Vercel
 
 `npm run test:live` runs the demo journey and the SSE flush test against the live URL (set `E2E_BASE_URL` to target a preview deployment instead). Use it after a deploy to confirm the first token arrives before the terminal metadata event. On the Hobby plan, a function that has been idle can take a moment to start, so the first request after a quiet spell is slower.
 
-## Stack
+## Architecture overview
+
+```mermaid
+flowchart LR
+  subgraph Server["Server (TanStack Start on Nitro)"]
+    data[("data.json")] --> validate["parseDataset<br/>(Zod + reference checks)"]
+    validate --> loader["getConsoleData<br/>server function"]
+    fixtures[("fixtures.json")] --> chat["POST /api/chat<br/>SSE fixture service"]
+    telemetry["POST /api/telemetry<br/>(stub, 204)"]
+  end
+  subgraph Client["Browser"]
+    url["URL search params<br/>(month, view, drill path,<br/>product, KPI, peers)"]
+    route["/ route<br/>validateSearch + loader"]
+    shell["ConsoleShell"]
+    dash["Dashboard (main)<br/>executive / analyst views"]
+    assistant["Demo assistant (aside)<br/>React state"]
+    alerts["Market alerts<br/>localStorage"]
+    reporter["Telemetry reporter"]
+  end
+  loader -- "validated dataset + locale (SSR)" --> route
+  url <--> route
+  route --> shell
+  shell --> dash
+  shell --> assistant
+  shell --> alerts
+  assistant -- "question" --> chat
+  chat -- "token… then done or error" --> assistant
+  assistant -- "citation link" --> url
+  reporter -. "sendBeacon" .-> telemetry
+```
+
+**Component architecture.** Routing is thin: [`src/routes/index.tsx`](./src/routes/index.tsx) validates the search params, loads the data and hands it to [`ConsoleShell`](./src/features/dashboard/console-shell.tsx). Code is grouped by feature, with each feature's components, hooks, pure data helpers and tests side by side:
+
+- [`src/market-data/`](./src/market-data/): the server-side dataset boundary, metric calculations (`scopeSummary`, `scopeBreakdown`, `topMovers`) and locale formatting. Every figure on screen comes from here.
+- [`src/features/dashboard/`](./src/features/dashboard/): the URL state hook, the executive and analyst views, and one module per card. Each chart has a pure `*-data.ts` module (tested on its own) and a component that renders it.
+- [`src/features/assistant/`](./src/features/assistant/): the stream contract, SSE parser, client stream, fixture service behind `/api/chat`, citation resolver and the panel.
+- [`src/features/alerts/`](./src/features/alerts/): the alert rule schema, its storage hook and the form.
+- [`src/components/ui/`](./src/components/ui/): shadcn primitives as owned code; feature code composes them and never forks them. [`SectionBoundary`](./src/components/section-boundary.tsx) wraps each card.
+
+**Data flow.** The server validates the dataset once per process and the route loader returns it with the viewer's locale, so the first HTML already holds real figures. The dashboard derives everything from the dataset and the normalized URL state; selecting anything (a map country, a heatmap cell, a breadcrumb, a citation link) is a navigation that updates the URL, and every card re-derives from it. The assistant streams from `/api/chat` into React state beside the route, so navigation never resets the conversation.
+
+### Stack
 
 React 19 with React Compiler, TanStack Start and Router on Vite, strict TypeScript, Nitro for the Node production server, Zod at the data boundary, Recharts for the trend and radar, D3 geo for the map, and shadcn/ui on Radix with Tailwind CSS v4.
 
@@ -47,7 +99,7 @@ React 19 with React Compiler, TanStack Start and Router on Vite, strict TypeScri
 - **shadcn/ui on Radix with Tailwind tokens**: accessible primitives as owned code, themed through semantic CSS variables that carry the domain tokens. See [ADR 0001](./docs/adr/0001-shadcn-ui-on-radix-with-tailwind-tokens.md) for the options considered.
 - **Recharts and D3 geo**: Recharts (also behind shadcn's Chart component) covers the line and radar charts with a keyboard accessibility layer; the choropleth is a plain SVG projected with D3 geo, so it needs no map tiles or API key.
 
-## State ownership
+### State ownership
 
 Each piece of state has one owner, chosen by who should see it and how long it should last:
 
@@ -182,7 +234,21 @@ Dates in a question (`2026-03`, "March 2026", "March", "Q1 2026", "2025", "this/
 - **Announcements**: the assistant has one polite status region; streamed tokens are not announced, and failures are persistent alerts.
 - **Motion**: chart animation is off when the browser asks for reduced motion.
 
-## Resilience and observability
+What I'd add next: automated axe checks in the Playwright suite, a manual pass with VoiceOver and NVDA over the charts' tabular equivalents and the streaming announcements, a dark and a forced-colors (Windows high contrast) theme, and a text summary of each chart's trend so screen-reader users get the takeaway without reading every row.
+
+## Productionising
+
+What is wired up in this repo, and what a real deployment would add. Each point links to the code or the section with the details.
+
+- **Performance budgets.** [`npm run check:bundle`](#performance-budget) fails the build in CI when initial, per-chunk or total client JavaScript exceeds its gzip budget. Charts and the map are code-split but still server-rendered, so they cost no layout shift (measured CLS at or below 0.0073). Core Web Vitals (LCP, INP, CLS) are collected from real sessions by the [reporter](#resilience-and-observability).
+- **No jank while streaming.** Tokens are appended as plain text to one answer, and the stream is parsed incrementally off the network chunks. Only the status region is announced, once per state change, never per token. The conversation state lives inside the assistant panel, so each token re-renders only the panel, never the dashboard's charts.
+- **Client observability.** One [reporter](./src/observability/reporter.ts) collects web-vitals, React render errors from the section boundaries and uncaught errors and rejections, batched to a sink that is a stub today and is meant to be swapped for Sentry or an OpenTelemetry collector. See [below](#resilience-and-observability).
+- **Resilience and hardening.** Per-card [error boundaries](#resilience-and-observability) with Retry; a route-level error page; a dataset that fails validation withholds figures rather than showing wrong ones; persistent (never toast-only) assistant failures with Retry; Stop keeps partial text marked as partial; and lazy chunks that fail to load can be retried.
+- **Safely rendering the model's output.** Answers are rendered as React text (`whitespace-pre-wrap`), never as HTML or Markdown, and nothing in the app uses `dangerouslySetInnerHTML`, so model text cannot inject markup or scripts. Every stream frame is validated against the [contract schema](./src/features/assistant/chat-contract.ts) before it is used. Citations are resolved against the dataset's identifiers and anything unresolved gets no link; the figures in the evidence sheet are calculated from the dataset, never taken from the answer text. Confidence and citations come only from the terminal `done` event.
+- **Built, served and cached.** `npm run build` produces a Nitro server with content-hashed client assets. Locally it runs as a single Node process (`npm start`); on Vercel, Nitro emits Vercel's output format, so static assets are served from Vercel's CDN and the page and `/api/chat` run as functions (see [Deployment](#deployment)). The dataset is validated once per server process and the route loader has `staleTime: Infinity`, so client navigations do not refetch it. `/api/chat` responses are marked uncached (`Cache-Control: no-cache, no-transform`), which a unit test checks, so neither a proxy nor the browser replays an old answer. I have not set custom cache headers beyond the platform's defaults for hashed assets.
+- **CI/CD.** The [CI workflow](./.github/workflows/ci.yml) runs on every push and pull request: lint, format, typecheck, contrast and Vitest, then the production build, bundle budget and Playwright against the production server, uploading the report and traces on failure. Vercel builds every push, gives pull requests preview URLs, and its Deployment Checks hold production promotion until CI passes. `npm run test:live` re-runs the demo journey and the SSE flush test against the deployed URL.
+
+### Resilience and observability
 
 **Error boundaries.** Each dashboard card (revenue trend, market map, forecast variance heatmap, peer comparison, market alerts), the assistant panel and each assistant answer sit behind their own [`SectionBoundary`](./src/components/section-boundary.tsx). A render failure replaces only that section with a persistent alert naming it and a **Retry** that remounts it; the rest of the console keeps working. The conversation state lives outside the assistant's boundary, so a failed render never loses earlier answers or interrupts a streaming one. A failure while loading the route still shows the route-level error page.
 
@@ -196,7 +262,7 @@ Errors are reported by name and stack-frame locations only, never by message, be
 
 The sink is one function. In development it logs to the console; in production it batches events into `navigator.sendBeacon` to [`POST /api/telemetry`](./src/routes/api/telemetry.ts), a stub that only answers 204 and stores nothing. A real deployment would swap the sink with `setTelemetrySink` for Sentry (`captureException` plus its web-vitals integration) or an OpenTelemetry collector (OTLP logs and metrics), and add release tagging, source maps for the stack frames, sampling and session context, none of which is wired up here.
 
-## Performance budget
+### Performance budget
 
 [`scripts/check-bundle.mjs`](./scripts/check-bundle.mjs) (`npm run check:bundle`, after `npm run build`) prints each client chunk's raw, gzip and brotli size. It also marks each chunk **initial** or **lazy**. The initial set is everything the server's manifest preloads for the page, plus those chunks' static imports. The check fails when gzip sizes exceed:
 
@@ -261,3 +327,119 @@ Other cases worth trying are in [Fixture answers and known demo cases](#fixture-
 ## Theme
 
 Colors are semantic CSS variables in [`src/styles.css`](./src/styles.css) (light theme only; tokens are structured so a dark theme can be added). Besides the shadcn tokens, the theme defines surface/foreground pairs for source status (on track, at risk, off track), calculated variance (positive, negative, zero, unavailable), user alert match, source anomaly and assistant interpretation, plus a five-color chart palette and the market map classes. `npm run check:contrast` enforces 4.5:1 for each text pair, 3:1 for chart marks, and 3:1 for the covered-country outline on every map fill.
+
+## Front-end approach & decisions
+
+The options I weighed for each area, and what I picked.
+
+- **Framework / meta-framework: TanStack Start (over Next.js App Router and Remix).** I've been working with the TanStack stack, especially Query, and it's great; I've used their Router too and liked it. Start came out as stable with really good reviews, so I stuck with their stack. In practice it gave me SSR, a server-only loader for the dataset, a server route for `/api/chat` in the same app, and typed, validated search params, which is most of what this console needed.
+- **Component library and design tokens: shadcn/ui on Radix with Tailwind CSS v4 tokens.** MUI and Ant Design, Base UI or React Aria under shadcn, and plain Radix with CSS Modules were the alternatives; the trade-offs are in [ADR 0001](./docs/adr/0001-shadcn-ui-on-radix-with-tailwind-tokens.md). Colors are semantic token pairs with domain tokens for status, variance, alert match, anomaly and the assistant surface (see [Theme](#theme)).
+- **Streaming approach: Server-Sent Events over `fetch`, with a small hand-written parser.** WebSockets, the Vercel AI SDK, `EventSource` and RSC streaming were the other options. For this particular situation SSE is a really good fit: it's cheaper and less complex, and it solves the problem. `EventSource` only does GET, so the client reads the `POST` response body and parses frames itself, validating each one against the contract.
+- **Trustworthy AI output.** The assistant has its own labelled "Interpretation" surface in an `aside`, separate from the authoritative dashboard in `main`. Confidence and citations come only from the final `done` event; low confidence and abstention carry a plain-language note; citations open the cited figures calculated from the dataset, and unresolvable ones get no link. Several starter answers contradicted the data, so I corrected the fixtures (not the dataset) and a test recalculates every figure they quote (see [Fixture answers](#fixture-answers-and-known-demo-cases)).
+- **Data-viz library: Recharts for the trend and radar, D3 geo for the choropleth, and a semantic HTML grid for the heatmap.** Alternatives were visx, ECharts, Nivo, Vega-Lite, and Mapbox or deck.gl for the map. I've used Recharts before and liked it, and shadcn's Chart component sits on it. The map doesn't need tiles or an API key, so a plain SVG projected with D3 geo is enough. The heatmap is a table, which makes it a natural ARIA grid.
+- **Client and server state: route loader + URL + React state, no extra state library.** The dataset is immutable, so the route loader with `staleTime: Infinity` covers fetching and caching. TanStack Query would be the evolution once there is real async server state (live data, mutations), since that's where it's a good fit. Zustand only if local state with `useState` and context stops working well, which it hasn't here. See [State ownership](#state-ownership).
+- **Coordinated views and URL state.** Every selection that should be shareable is a validated search param, and every card derives from the same normalized URL state, so a selection in one view updates the others, links restore the same evidence and Back/Forward step through selections (see [Dashboard state](#dashboard-state)).
+- **Forms and validation: TanStack Form + Zod, rendered with shadcn Field components.** Mostly because I was already using TanStack Start and Router, so it keeps one ecosystem, and Zod was already validating the dataset, the URL and the stream. The alternatives were React Hook Form, Conform and native forms. The alert rule form has conditional fields, cross-field validation ("at least one condition") and optimistic saves with rollback, which makes it non-trivial (see [Market alerts](#market-alerts)).
+
+## Testing
+
+92 Vitest tests and 26 Playwright tests. CI runs both on every push; Playwright runs against the production build, not the dev server.
+
+**Unit (Vitest)**: pure logic where boundary cases are cheap and deterministic.
+
+| File                                                                                                                                                                 | Covers                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [`dataset.test.ts`](./src/market-data/dataset.test.ts)                                                                                                               | Dataset validation: unknown references, duplicate or missing fact rows, month order, latest month                     |
+| [`metrics.test.ts`](./src/market-data/metrics.test.ts)                                                                                                               | Ratios from summed facts, zero denominators, status and share only for the latest month, breakdowns, top movers       |
+| [`format.test.ts`](./src/market-data/format.test.ts)                                                                                                                 | Compact currency formatting                                                                                           |
+| [`dashboard-search.test.ts`](./src/features/dashboard/dashboard-search.test.ts)                                                                                      | URL normalization: defaults, malformed and unknown values, region from market, peer sets                              |
+| [`market-map-data.test.ts`](./src/features/dashboard/market-map-data.test.ts), [`market-map-geometry.test.ts`](./src/features/dashboard/market-map-geometry.test.ts) | Map classes, on-forecast and unavailable values, legend steps; all 13 markets resolve to their country                |
+| [`variance-heatmap-data.test.ts`](./src/features/dashboard/variance-heatmap-data.test.ts)                                                                            | Variance classes, anomalies kept separate, months-below-forecast count                                                |
+| [`peer-comparison-data.test.ts`](./src/features/dashboard/peer-comparison-data.test.ts)                                                                              | Peer measures from summed facts, share unavailable for history, products and regions, the product filter, axis scales |
+| [`sse-parser.test.ts`](./src/features/assistant/sse-parser.test.ts)                                                                                                  | Frames split across chunks, CRLF, comments, malformed JSON, events outside the contract, end mid-frame                |
+| [`chat-stream.test.ts`](./src/features/assistant/chat-stream.test.ts)                                                                                                | Exact token reconstruction, error event, stopping on disconnect, 400 on bad input, uncached stream, premature EOF     |
+| [`citation-target.test.ts`](./src/features/assistant/citation-target.test.ts)                                                                                        | Citation resolution and the dashboard link it produces                                                                |
+| [`fixtures.test.ts`](./src/features/assistant/fixtures.test.ts)                                                                                                      | Every corrected fixture figure recalculated from the dataset; scenario routing and date handling                      |
+| [`reporter.test.ts`](./src/observability/reporter.test.ts)                                                                                                           | Errors reported by name and location only; a failing sink is swallowed                                                |
+
+**Component (Vitest + Testing Library)**: visible states that are hard to reach reliably in a browser.
+
+| File                                                                            | Covers                                                                                                                                 |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [`assistant-panel.test.tsx`](./src/features/assistant/assistant-panel.test.tsx) | With a controlled fetch: split frames, low confidence, abstention, Stop, terminal error and Retry, premature EOF, unresolved citations |
+| [`market-alerts.test.tsx`](./src/features/alerts/market-alerts.test.tsx)        | Inline validation errors, saving and matches, rollback when storage fails                                                              |
+| [`section-boundary.test.tsx`](./src/components/section-boundary.test.tsx)       | A failing card is contained, Retry remounts it, the report carries no user text                                                        |
+
+**End to end (Playwright, Chromium, production server, real `/api/chat`)**: the [demo journey](#demo-journey) by keyboard alone, plus one spec per area: [smoke and locale](./e2e/smoke.spec.ts), [executive overview](./e2e/executive-overview.spec.ts), [drill path and URL state](./e2e/drill-path.spec.ts), [revenue trend](./e2e/entity-revenue-trend.spec.ts), [market map](./e2e/market-map.spec.ts), [variance heatmap](./e2e/variance-heatmap.spec.ts), [peer comparison](./e2e/peer-comparison.spec.ts), [assistant streaming and the SSE flush](./e2e/assistant.spec.ts) and [citations](./e2e/citations.spec.ts). Every spec fails on browser console errors, and assertions use roles, names and text, never colors.
+
+**Deliberately skipped:**
+
+- **Generated shadcn primitives and Radix internals.** They're tested upstream; I test the behavior features build from them.
+- **Implementation details.** Tests assert what is rendered, persisted or in the URL, not component structure, internal state or render counts, so refactors don't break them.
+- **Visual regression.** Pixel snapshots of charts are brittle across fonts and platforms; contrast is checked by `check:contrast` and color-independence by text assertions instead.
+- **Automated accessibility scanning (axe).** Keyboard paths and accessible names are asserted directly in E2E; axe is on the [list to add](#accessibility).
+- **Cross-browser and mobile E2E.** Only desktop Chromium runs in CI to keep the gate fast; layout shift on a mobile viewport was measured during the bundle work but isn't part of the gate.
+- **Load and backend tests.** The backend is a fixture service by design, so there is nothing meaningful to load-test.
+
+## Key technical decisions
+
+- **TanStack Start over Next.js.** Next has been changing a lot over the years, and it seems like they don't really know what good looks like. TanStack's stack has been great to work with, and Start covers what this console needs: SSR, server functions and typed URL state.
+- **SSE for streaming.** Cheaper and less complex than the alternatives, and it solves the problem (see [above](#front-end-approach--decisions)).
+- **The URL is the dashboard's state.** Shareable links and Back/Forward come for free, and there's no client store to keep in sync.
+- **Validate at every boundary with Zod.** Dataset, URL, chat request, stream frames, fixtures and the alert form are all checked where they enter, so the rest of the code works with trusted types and no `any`.
+- **Correct the fixtures, never the dataset.** The data is the source of truth; answers that contradicted it were rewritten and are now checked by a test.
+
+## Engineering standards
+
+**Followed:** strict TypeScript with no `any` at runtime boundaries; ESLint (TypeScript and React Hooks rules) and Prettier; a WCAG AA contrast check over every token pair; a client bundle budget; a CI gate that runs all of it plus unit and E2E tests on every push; feature-based folders with tests next to the code; owned UI primitives updated through the shadcn CLI; a spec, small numbered tickets and an ADR for decisions with real alternatives.
+
+**Skipped, as next steps:** a dark theme (tokens are structured for it), i18n of UI strings (numbers and dates are already locale-aware), and commit conventions (Conventional Commits with a commit lint hook). I also left out the features the assignment didn't require. And I didn't spend effort on the backend: telemetry is a stub and the assistant is a fixture service, since this is a front-end exercise.
+
+## How I used AI tools
+
+I used **GitHub Copilot** with [Matt Pocock's skills](https://github.com/mattpocock/skills), installed into [`.agents/skills/`](./.agents/skills/) and pinned in [`skills-lock.json`](./skills-lock.json), following the flow they suggest:
+
+1. **Grill** (`grill-with-docs`): the agent questions me about the problem until the domain and edge cases are clear (for example: status and share are latest-month only, a zero denominator is unavailable, not zero).
+2. **To spec** (`to-spec`): turns that into [`spec.md`](./.scratch/market-operations-console/spec.md) with user stories, implementation decisions and testing decisions.
+3. **To tickets** (`to-tickets`): splits the spec into small, numbered tickets with acceptance criteria and blockers under [`.scratch/`](./.scratch/market-operations-console/issues/).
+4. **Implement** (`implement`, with `tdd` and `code-review`): one ticket at a time, test-first where there's a seam, with typecheck and tests run along the way, then a review of the diff before committing.
+
+**Repeatable.** [`AGENTS.md`](./AGENTS.md) points every session at the same issue tracker, triage labels and domain docs; the skills are versioned in the repo; and each ticket carries its own acceptance criteria, so a fresh session can pick up any ticket without the earlier conversation.
+
+**Keeping the code at my standard.** The CI gate is the same for AI-written and hand-written code; the spec's decisions (state ownership, token rules, what to test) are what the agent implements against, and I review every diff.
+
+**Do's:** spend the time up front on the grilling and the spec; keep tickets small; make the agent prove things with tests and real browser runs. **Don'ts:** don't let it pick the architecture or the libraries; don't accept figures or claims it didn't check against the data; and don't let it write the reasoning in this README. These sections are my answers, which the agent only helped edit.
+
+## What I'd do differently with more time
+
+- **Structure the project with globals.** Shared `components`, `utils` and `hooks` at the top level when something is used in more than one feature, and kept at feature level when only that feature uses it.
+- **Build the features that weren't required**, such as the dark theme, UI string i18n and the other stretch goals.
+- **Gate deploys in GitHub Actions.** Configure the workflow so a deploy is only triggered once the checks pass. Today Vercel builds every push and only holds the production promotion until CI is green.
+
+## Screenshots
+
+Taken from the production build at 1440 × 900. A [video walkthrough of the demo journey](./docs/screenshots/demo-walkthrough.webm) (WebM) is also available.
+
+**Executive overview**: portfolio, May 2026.
+
+![Executive overview](./docs/screenshots/executive-overview.png)
+
+**Analyst deep-dive**: Europe, with Germany, the UK and France as peers.
+
+![Analyst deep-dive](./docs/screenshots/analyst-deep-dive.png)
+
+**Assistant states**
+
+| Streaming                                                       | Cited answer                                                        | Low confidence                                                            |
+| --------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| ![Streaming answer](./docs/screenshots/assistant-streaming.png) | ![Cited answer](./docs/screenshots/assistant-cited-answer.png)      | ![Low-confidence answer](./docs/screenshots/assistant-low-confidence.png) |
+| **Abstention**                                                  | **Error**                                                           |                                                                           |
+| ![Declined answer](./docs/screenshots/assistant-abstention.png) | ![Failed answer with Retry](./docs/screenshots/assistant-error.png) |                                                                           |
+
+**Citation evidence sheet**: the cited figures, calculated from the dataset.
+
+![Citation evidence sheet](./docs/screenshots/assistant-evidence-sheet.png)
+
+**Alert form with a validation error**
+
+![Alert form validation error](./docs/screenshots/alert-form-validation.png)
