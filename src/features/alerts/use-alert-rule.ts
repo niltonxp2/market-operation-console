@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react"
 import type { AlertRule, AlertStorage } from "./alert-rule"
 
+export type AlertRuleProblem =
+  | { kind: "load"; message: string }
+  /** `restored` is false when a newer save is still pending and stays displayed. */
+  | { kind: "save"; message: string; restored: boolean }
+
 export type SavedAlertRule =
   | { status: "loading" }
   | {
@@ -8,8 +13,9 @@ export type SavedAlertRule =
       /** The rule the dashboard shows: the latest requested save, optimistically. */
       rule: AlertRule | null
       saving: boolean
-      /** Why the most recent failed save was rolled back. */
-      error: string | undefined
+      problem: AlertRuleProblem | undefined
+      /** Changes whenever the rule changes other than by the analyst's own save: on load and on rollback. */
+      revision: number
     }
 
 function errorMessage(error: unknown) {
@@ -20,7 +26,7 @@ function errorMessage(error: unknown) {
       : undefined
   return typeof message === "string" && message !== ""
     ? message
-    : "The browser rejected the write."
+    : "The browser rejected the request."
 }
 
 /**
@@ -37,15 +43,16 @@ export function useAlertRule(storage: AlertStorage) {
 
   useEffect(() => {
     let active = true
-    const load = storage
-      .load()
-      .catch(() => null)
-      .then((rule) => {
-        if (!active) return
-        persisted.current = rule
-        setState({ status: "ready", rule, saving: false, error: undefined })
-      })
-    writes.current = load
+    const settled = (rule: AlertRule | null, problem?: AlertRuleProblem) => {
+      if (!active) return
+      persisted.current = rule
+      setState({ status: "ready", rule, saving: false, problem, revision: 0 })
+    }
+    writes.current = storage.load().then(
+      (rule) => settled(rule),
+      (error: unknown) =>
+        settled(null, { kind: "load", message: errorMessage(error) })
+    )
     return () => {
       active = false
     }
@@ -54,27 +61,44 @@ export function useAlertRule(storage: AlertStorage) {
   function save(rule: AlertRule | null) {
     const id = ++latestSave.current
     const isLatest = () => id === latestSave.current
-    setState({ status: "ready", rule, saving: true, error: undefined })
+    setState((current) => ({
+      status: "ready",
+      rule,
+      saving: true,
+      problem: undefined,
+      revision: current.status === "ready" ? current.revision : 0,
+    }))
     writes.current = writes.current
       .then(() => storage.save(rule))
       .then(
         () => {
           persisted.current = rule
-          if (isLatest()) {
-            setState({ status: "ready", rule, saving: false, error: undefined })
-          }
+          if (!isLatest()) return
+          setState((current) =>
+            current.status === "ready"
+              ? { ...current, rule, saving: false, problem: undefined }
+              : current
+          )
         },
         (error: unknown) => {
-          setState((current) => ({
-            status: "ready",
-            rule: isLatest()
-              ? persisted.current
-              : current.status === "ready"
-                ? current.rule
-                : persisted.current,
-            saving: !isLatest(),
-            error: errorMessage(error),
-          }))
+          const restored = isLatest()
+          setState((current) => {
+            if (current.status !== "ready") return current
+            const problem = {
+              kind: "save",
+              message: errorMessage(error),
+              restored,
+            } as const
+            return restored
+              ? {
+                  status: "ready",
+                  rule: persisted.current,
+                  saving: false,
+                  problem,
+                  revision: current.revision + 1,
+                }
+              : { ...current, problem }
+          })
         }
       )
   }

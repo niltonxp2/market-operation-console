@@ -208,6 +208,7 @@ describe("MarketAlerts", () => {
       growthBelowPct: 0,
       attainmentBelowPct: null,
     })
+    expect(conditionInputs()).toEqual({ growth: "0", attainment: undefined })
   })
 
   it.each([
@@ -240,6 +241,12 @@ describe("MarketAlerts", () => {
 
       await store.settle(0, outcomes[0])
       expect(store.writes).toHaveLength(2)
+      if (outcomes[0] !== "succeed") {
+        expect(screen.getByRole("alert").textContent).toContain(
+          "Your newer rule is still being saved."
+        )
+        expect(matchedMarkets()).toEqual(["Germany", "United Kingdom", "Italy"])
+      }
       await store.settle(1, outcomes[1])
 
       expect(store.persisted()).toEqual(expected)
@@ -248,6 +255,17 @@ describe("MarketAlerts", () => {
     }
   )
 })
+
+/** The threshold each enabled condition shows in the form; `undefined` when off. */
+function conditionInputs() {
+  const read = (kpi: "Growth" | "Attainment") => {
+    const input = screen.getByRole("textbox", { name: `${kpi} threshold (%)` })
+    return input.hasAttribute("disabled")
+      ? undefined
+      : (input as HTMLInputElement).value
+  }
+  return { growth: read("Growth"), attainment: read("Attainment") }
+}
 
 function matchedMarkets() {
   const table = screen.getByRole("table", { name: /alert matches/i })

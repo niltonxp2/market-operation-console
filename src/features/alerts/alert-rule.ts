@@ -132,7 +132,8 @@ export interface AlertMatch {
 }
 
 const isBelow = (ratio: Ratio, thresholdPct: number | null) =>
-  ratio !== null && thresholdPct !== null && ratio * 100 < thresholdPct
+  // Scale the threshold, not the ratio: 0.29 * 100 is 28.999999999999996.
+  ratio !== null && thresholdPct !== null && ratio < thresholdPct / 100
 
 /** Whole markets whose selected-month KPIs fall strictly below an enabled threshold. Unavailable KPIs never match. */
 export function alertMatches(

@@ -43,7 +43,13 @@ import {
   ruleFromForm,
 } from "./alert-rule"
 import { useAlertRule } from "./use-alert-rule"
-import type { AlertKpi, AlertRule, AlertStorage } from "./alert-rule"
+import type { AlertRuleProblem } from "./use-alert-rule"
+import type {
+  AlertFormValues,
+  AlertKpi,
+  AlertRule,
+  AlertStorage,
+} from "./alert-rule"
 import type { Dataset, Period } from "@/market-data/dataset"
 
 interface MarketAlertsProps {
@@ -53,10 +59,38 @@ interface MarketAlertsProps {
   storage?: AlertStorage
 }
 
-const kpiLabels = {
-  growth: "Growth vs prior year",
-  attainment: "Forecast attainment",
-} as const satisfies Record<AlertKpi, string>
+const alertKpis = ["growth", "attainment"] as const satisfies Array<AlertKpi>
+
+const kpiFields = {
+  growth: {
+    label: "Growth vs prior year",
+    ruleKey: "growthBelowPct",
+    enabledName: "growthEnabled",
+    thresholdName: "growthThreshold",
+    thresholdLabel: "Growth threshold (%)",
+    description:
+      "Year-on-year growth of the whole market, e.g. 0 for any decline. Markets without prior-year revenue are skipped.",
+  },
+  attainment: {
+    label: "Forecast attainment",
+    ruleKey: "attainmentBelowPct",
+    enabledName: "attainmentEnabled",
+    thresholdName: "attainmentThreshold",
+    thresholdLabel: "Attainment threshold (%)",
+    description:
+      "Actual as a share of forecast, e.g. 95. Markets without a forecast are skipped.",
+  },
+} as const satisfies Record<
+  AlertKpi,
+  {
+    label: string
+    ruleKey: keyof AlertRule
+    enabledName: keyof AlertFormValues
+    thresholdName: keyof AlertFormValues
+    thresholdLabel: string
+    description: string
+  }
+>
 
 function formatThreshold(pct: number, locale: string) {
   return new Intl.NumberFormat(locale, {
@@ -66,22 +100,22 @@ function formatThreshold(pct: number, locale: string) {
 }
 
 function conditionText(kpi: AlertKpi, rule: AlertRule, locale: string) {
-  const pct = kpi === "growth" ? rule.growthBelowPct : rule.attainmentBelowPct
+  const pct = rule[kpiFields[kpi].ruleKey]
   return pct === null
     ? undefined
-    : `${kpiLabels[kpi].toLowerCase()} is below ${formatThreshold(pct, locale)}`
+    : `${kpiFields[kpi].label.toLowerCase()} is below ${formatThreshold(pct, locale)}`
 }
 
-/** e.g. "growth vs prior year below 0% or forecast attainment below 95%" */
-export function describeRule(rule: AlertRule, locale: string) {
-  return (["growth", "attainment"] as const)
+/** e.g. "growth vs prior year is below 0% or forecast attainment is below 95%" */
+function describeRule(rule: AlertRule, locale: string) {
+  return alertKpis
     .map((kpi) => conditionText(kpi, rule, locale))
     .filter((text) => text !== undefined)
     .join(" or ")
 }
 
 /** A personal criterion match: distinct from, and never a replacement for, source status. */
-export function AlertMatchBadge() {
+function AlertMatchBadge() {
   return (
     <Badge variant="alert-match">
       <BellRingIcon aria-hidden="true" data-icon="inline-start" />
@@ -123,13 +157,8 @@ export function MarketAlerts({
                 saving={state.saving}
                 locale={locale}
               />
-              {state.error !== undefined && (
-                <Alert variant="destructive">
-                  <AlertTitle>Couldn’t save your alert rule</AlertTitle>
-                  <AlertDescription>
-                    Your previous saved rule has been restored. {state.error}
-                  </AlertDescription>
-                </Alert>
+              {state.problem !== undefined && (
+                <RuleProblem problem={state.problem} />
               )}
               {state.rule !== null && (
                 <AlertMatchesTable
@@ -140,6 +169,7 @@ export function MarketAlerts({
                 />
               )}
               <AlertRuleForm
+                key={state.revision}
                 initialRule={state.rule}
                 canClear={state.rule !== null}
                 onSave={save}
@@ -149,6 +179,29 @@ export function MarketAlerts({
         </CardContent>
       </Card>
     </section>
+  )
+}
+
+function RuleProblem({ problem }: { problem: AlertRuleProblem }) {
+  const [title, consequence] =
+    problem.kind === "load"
+      ? [
+          "Couldn’t read your saved alert rule",
+          "Alerts are off until you save a rule.",
+        ]
+      : [
+          "Couldn’t save your alert rule",
+          problem.restored
+            ? "Your previous saved rule has been restored."
+            : "Your newer rule is still being saved.",
+        ]
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>
+        {consequence} {problem.message}
+      </AlertDescription>
+    </Alert>
   )
 }
 
@@ -204,9 +257,9 @@ function AlertMatchesTable({
       <TableHeader>
         <TableRow>
           <TableHead scope="col">Market</TableHead>
-          <TableHead scope="col">{kpiLabels.growth}</TableHead>
+          <TableHead scope="col">{kpiFields.growth.label}</TableHead>
           <TableHead scope="col" className="text-right">
-            {kpiLabels.attainment}
+            {kpiFields.attainment.label}
           </TableHead>
           <TableHead scope="col">Your alert</TableHead>
         </TableRow>
@@ -280,14 +333,9 @@ function AlertRuleForm({
   const formErrors = useStore(form.store, (formState) => formState.errors)
 
   const thresholdField = (kpi: AlertKpi) => {
-    const enabledName = kpi === "growth" ? "growthEnabled" : "attainmentEnabled"
-    const thresholdName =
-      kpi === "growth" ? "growthThreshold" : "attainmentThreshold"
-    const label = kpi === "growth" ? "Growth" : "Attainment"
-    const description =
-      kpi === "growth"
-        ? "Year-on-year growth of the whole market, e.g. 0 for any decline. Markets without prior-year revenue are skipped."
-        : "Actual as a share of forecast, e.g. 95. Markets without a forecast are skipped."
+    const { label, enabledName, thresholdName, thresholdLabel, description } =
+      kpiFields[kpi]
+    const descriptionId = `alert-${kpi}-description`
     return (
       <form.Subscribe
         key={kpi}
@@ -305,13 +353,15 @@ function AlertRuleForm({
                       field.handleChange(checked === true)
                     }
                     onBlur={field.handleBlur}
+                    aria-describedby={descriptionId}
                   />
                   <FieldContent>
                     <FieldLabel htmlFor={`alert-${kpi}-enabled`}>
-                      Alert when {kpiLabels[kpi].toLowerCase()} is below a
-                      threshold
+                      Alert when {label.toLowerCase()} is below a threshold
                     </FieldLabel>
-                    <FieldDescription>{description}</FieldDescription>
+                    <FieldDescription id={descriptionId}>
+                      {description}
+                    </FieldDescription>
                   </FieldContent>
                 </Field>
               )}
@@ -325,7 +375,7 @@ function AlertRuleForm({
                 return (
                   <Field data-invalid={invalid} data-disabled={!enabled}>
                     <FieldLabel htmlFor={`alert-${kpi}-threshold`}>
-                      {label} threshold (%)
+                      {thresholdLabel}
                     </FieldLabel>
                     <Input
                       id={`alert-${kpi}-threshold`}
@@ -339,7 +389,9 @@ function AlertRuleForm({
                       }
                       onBlur={field.handleBlur}
                       aria-invalid={invalid}
-                      aria-describedby={invalid ? errorId : undefined}
+                      aria-describedby={
+                        invalid ? `${descriptionId} ${errorId}` : descriptionId
+                      }
                     />
                     {invalid && (
                       <FieldError
@@ -372,8 +424,7 @@ function AlertRuleForm({
           month: its value is strictly below the threshold.
         </FieldDescription>
         {submitted && <FieldError errors={rootErrors(formErrors)} />}
-        {thresholdField("growth")}
-        {thresholdField("attainment")}
+        {alertKpis.map(thresholdField)}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">Save alert rule</Button>
           {canClear && (
