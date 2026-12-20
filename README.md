@@ -8,7 +8,7 @@ A front-end console over the canonical starter dataset in [`frontend-assignment-
 
 ## Quick setup
 
-Requires Node 22+ and npm.
+Requires Node 24+ and npm.
 
 ```sh
 npm ci
@@ -37,13 +37,13 @@ For the production build: `npm run build && npm start`.
 | `npm run test:live`        | The demo journey and SSE flush test against the [live demo](#deployment)         |
 | `npm run verify`           | All of the above in order                                                        |
 
-The [CI workflow](.github/workflows/ci.yml) runs the same gate on every push and pull request on Node 22: lint, format check, typecheck, contrast check and Vitest first, then the production build, the [bundle budget check](#performance-budget) and the Playwright suite against the production server with `CI=true`. When it fails, the Playwright HTML report and traces are uploaded as the `playwright-report` artifact.
+The [CI workflow](.github/workflows/ci.yml) runs the same gate on every push and pull request on Node 24: lint, format check, typecheck, contrast check and Vitest first, then the production build, the [bundle budget check](#performance-budget) and the Playwright suite against the production server with `CI=true`. When it fails, the Playwright HTML report and traces are uploaded as the `playwright-report` artifact.
 
 Run `npx playwright install chromium` once before the first end-to-end run. Playwright starts its own server on port 4173 (`npm start`, or `vite dev` when `E2E_TARGET=dev`) and reuses one already listening there outside CI, so stop any stale server on that port before a run. The other end-to-end specs are tuned for the production server.
 
 ### Deployment
 
-`npm ci && npm run build` produces a self-contained Node server in `.output/`. Run it with `node .output/server/index.mjs` (or `npm start`) on Node 22+, setting `PORT` as needed. It needs no database, environment secrets or network access: the starter dataset and assistant fixtures are bundled, and `POST /api/chat` streams from the same process. Any reverse proxy in front of it must not buffer `text/event-stream` responses, or answers arrive all at once.
+`npm ci && npm run build` produces a self-contained Node server in `.output/`. Run it with `node .output/server/index.mjs` (or `npm start`) on Node 24+, setting `PORT` as needed. It needs no database, environment secrets or network access: the starter dataset and assistant fixtures are bundled, and `POST /api/chat` streams from the same process. Any reverse proxy in front of it must not buffer `text/event-stream` responses, or answers arrive all at once.
 
 The [live demo](https://market-operation-console.vercel.app) is hosted on Vercel's free Hobby plan. Nitro detects Vercel at build time and emits its output format instead of `.output/server`, so the pages and `POST /api/chat` run as Vercel functions. No config file is needed. Vercel streams function responses, so answers arrive token by token as they do locally. Vercel builds every push to `main` from Git, and its Deployment Checks hold promotion to production until the [CI workflow](.github/workflows/ci.yml) passes. Pull requests get preview URLs.
 
