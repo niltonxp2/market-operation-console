@@ -3,7 +3,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -16,18 +15,15 @@ import {
   marketSourceSnapshot,
   scopeBreakdown,
   scopeSummary,
-  scopeTrend,
-  sourceAnomalies,
   topMovers,
 } from "@/market-data/metrics"
 import {
   CalculatedChange,
-  SourceAnomalyBadge,
   SourceStatusBadge,
   UnavailableValue,
 } from "./metric-indicators"
 import { DrillLink, breakdownTitle, scopeLabel } from "./drill-path"
-import { RevenueTrendChart } from "./revenue-trend-chart"
+import { RevenueTrendCard } from "./revenue-trend-card"
 import type { ReactNode } from "react"
 import type { Dataset, Period } from "@/market-data/dataset"
 import type { MarketMove, Scope, ScopeSummary } from "@/market-data/metrics"
@@ -50,7 +46,6 @@ export function ExecutiveOverview({
   const breakdown = scopeBreakdown(dataset, scope, period)
   const showMovers = scope.marketId === undefined
   const movers = topMovers(dataset, period, 3, scope)
-  const anomalies = sourceAnomalies(dataset, scope)
   const label = scopeLabel(dataset, scope)
   const monthLabel = formatMonth(period, locale)
   const money = (amount: number, compact = false) =>
@@ -106,63 +101,16 @@ export function ExecutiveOverview({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <section
-          aria-labelledby="scope-trend-title"
+        <RevenueTrendCard
+          dataset={dataset}
+          scope={scope}
+          period={period}
+          locale={locale}
           className={cn(
             "lg:col-span-3",
             breakdown.length > 0 && "lg:col-span-2"
           )}
-        >
-          <Card className="h-full">
-            <CardHeader>
-              <CardTitle id="scope-trend-title">
-                <h3>{label} revenue trend</h3>
-              </CardTitle>
-              <CardDescription>
-                Actual, forecast and prior-year revenue in source {currency},{" "}
-                {formatMonth(dataset.meta.periods[0], locale)} to{" "}
-                {formatMonth(dataset.meta.latestPeriod, locale)}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              <RevenueTrendChart
-                points={scopeTrend(dataset, scope)}
-                anomalies={anomalies}
-                currency={currency}
-                locale={locale}
-                title={`${label} revenue trend`}
-                description={`Line chart of monthly ${label} actual, forecast and prior-year revenue. Months with a source anomaly are marked with a vertical line naming the market.`}
-              />
-              <p className="text-xs text-muted-foreground">
-                Line style: actual solid, forecast dashed, prior year dotted.
-              </p>
-            </CardContent>
-            {anomalies.length > 0 && (
-              <CardFooter className="flex-col items-start gap-2">
-                <h4 className="text-sm font-medium">
-                  Source anomalies (reported for whole markets, not calculated)
-                </h4>
-                <ul className="flex flex-col gap-2">
-                  {anomalies.map((anomaly) => (
-                    <li
-                      key={`${anomaly.marketId}-${anomaly.period}-${anomaly.type}`}
-                      className="flex flex-wrap items-center gap-2 text-sm"
-                    >
-                      <SourceAnomalyBadge />
-                      <span className="font-medium">{anomaly.marketName}</span>
-                      <time dateTime={anomaly.period}>
-                        {formatMonth(anomaly.period, locale)}
-                      </time>
-                      <span className="text-muted-foreground">
-                        {anomaly.type}: {anomaly.note}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </CardFooter>
-            )}
-          </Card>
-        </section>
+        />
 
         {breakdown.length > 0 && (
           <section aria-labelledby="scope-breakdown-title">

@@ -96,6 +96,25 @@
   --chart-3: oklch(0.55 0.17 35);
   --chart-4: oklch(0.5 0.18 305);
   --chart-5: oklch(0.55 0.11 85);
+  /*
+     * Market map classes: magnitude uses the chart-1 hue, direction uses the variance hues.
+     * Every class is named in the legend and the equivalent table, so fills never carry meaning alone.
+     * Covered countries get a dark outline (>= 3:1 on every fill); non-covered ones a light one.
+     */
+  --map-sequential-1: oklch(0.93 0.035 255);
+  --map-sequential-2: oklch(0.82 0.075 255);
+  --map-sequential-3: oklch(0.73 0.1 255);
+  --map-sequential-4: oklch(0.63 0.13 255);
+  --map-sequential-5: oklch(0.54 0.15 255);
+  --map-diverging-strong-negative: oklch(0.57 0.16 15);
+  --map-diverging-negative: oklch(0.83 0.08 15);
+  --map-diverging-zero: oklch(0.92 0.04 95);
+  --map-diverging-positive: oklch(0.85 0.07 165);
+  --map-diverging-strong-positive: oklch(0.57 0.11 165);
+  --map-outside-scope: oklch(0.88 0 0);
+  --map-no-coverage: oklch(0.965 0 0);
+  --map-no-coverage-stroke: oklch(0.8 0 0);
+  --map-covered-stroke: oklch(0.25 0 0);
   --radius: 0.625rem;
 
   /*

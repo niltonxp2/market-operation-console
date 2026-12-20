@@ -4,9 +4,9 @@
 
 **Blocked by:** 08: Streaming fixture-backed assistant answers end to end
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Users can stop generation and see the incomplete text visibly marked as partial.
-- [ ] Terminal errors and premature EOF produce a clear failure state with a retry action; failures are shown persistently, not only as transient toasts.
-- [ ] Low confidence and abstention are explained in plain language.
-- [ ] Vitest with a controlled fetch response covers split frames, low confidence, abstention, stop, terminal error and premature EOF, asserting what is rendered.
+- [x] Users can stop generation and see the incomplete text visibly marked as partial.
+- [x] Terminal errors and premature EOF produce a clear failure state with a retry action; failures are shown persistently, not only as transient toasts.
+- [x] Low confidence and abstention are explained in plain language.
+- [x] Vitest with a controlled fetch response covers split frames, low confidence, abstention, stop, terminal error and premature EOF, asserting what is rendered.

@@ -31,6 +31,8 @@ const badgeVariants = cva(
           "bg-variance-unavailable text-variance-unavailable-foreground",
         "source-anomaly":
           "border-source-anomaly-foreground/40 bg-source-anomaly text-source-anomaly-foreground",
+        interpretation:
+          "border-interpretation-border bg-interpretation text-interpretation-foreground",
       },
     },
     defaultVariants: {

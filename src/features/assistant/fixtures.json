@@ -1,0 +1,240 @@
+{
+  "note": "Corrected canned answers for the demo assistant, following the starter fixtures.json shape and CONTRACT.md. Figures agree with the canonical data.json (checked by fixtures.test.ts). `periods` lists the months an answer describes; a question naming another month in the horizon gets `unsupportedPeriod`, and one naming a month outside the horizon gets `outOfHorizon`.",
+  "default": {
+    "id": "default",
+    "kind": "low_confidence",
+    "answer": {
+      "text": "I don't have a prepared answer for that question. This demo covers a few scenarios for May 2026, the latest month in the dataset: which markets need attention, Germany's March dip, how APAC compares with Europe, and the portfolio's forecast gap. Try one of those, or check the dashboard figures directly.",
+      "citations": [],
+      "confidence": "low"
+    }
+  },
+  "outOfHorizon": {
+    "id": "out-of-horizon",
+    "keywords": [
+      "next year",
+      "will sales",
+      "predict",
+      "forecast for next",
+      "beyond the"
+    ],
+    "kind": "abstain",
+    "answer": {
+      "text": "I can't answer that. The dataset covers June 2024 to May 2026 and holds no figures outside that range, so I have no basis for describing other periods or projecting beyond May 2026.",
+      "citations": [],
+      "confidence": "low"
+    }
+  },
+  "unsupportedPeriod": {
+    "id": "unsupported-period",
+    "kind": "abstain",
+    "answer": {
+      "text": "I don't have a prepared answer for that period. This demo's answers describe May 2026, the latest month, and Germany's trend from January to May 2026. Select the month in the dashboard to read its reported figures.",
+      "citations": [],
+      "confidence": "low"
+    }
+  },
+  "fixtures": [
+    {
+      "id": "error",
+      "keywords": ["force error", "__error__", "trigger error"],
+      "kind": "error",
+      "answer": { "text": "", "citations": [], "confidence": "low" },
+      "error": "Simulated upstream failure: the model service timed out. Ask anything containing the phrase 'force error' to exercise your error state."
+    },
+    {
+      "id": "at-risk",
+      "keywords": [
+        "at risk",
+        "at-risk",
+        "risk this quarter",
+        "which markets",
+        "markets to watch",
+        "need attention",
+        "needs attention"
+      ],
+      "periods": ["2026-05"],
+      "kind": "normal",
+      "answer": {
+        "text": "In May 2026, the latest month, the source flags six markets: two off track and four at risk. Germany and Spain are off track. Germany reached 92.24% of its forecast and fell 9.73% against the prior year; Spain beat its forecast at 104.72% but fell 4.57% against the prior year, and the dataset does not say why it is flagged. The United Kingdom, France, Italy and Brazil are at risk, each below forecast. Germany ($141,058) and the United Kingdom ($117,597) have the largest shortfalls against forecast. These flags cover May only: the data ends in May 2026, so the current quarter has no June figures, and no quarter-level status exists.",
+        "citations": [
+          {
+            "marketId": "de",
+            "period": "2026-05",
+            "label": "Germany, May 2026"
+          },
+          { "marketId": "es", "period": "2026-05", "label": "Spain, May 2026" },
+          {
+            "marketId": "gb",
+            "period": "2026-05",
+            "label": "United Kingdom, May 2026"
+          },
+          {
+            "marketId": "fr",
+            "period": "2026-05",
+            "label": "France, May 2026"
+          },
+          { "marketId": "it", "period": "2026-05", "label": "Italy, May 2026" },
+          { "marketId": "br", "period": "2026-05", "label": "Brazil, May 2026" }
+        ],
+        "confidence": "high"
+      }
+    },
+    {
+      "id": "germany-dip",
+      "keywords": ["germany", "german"],
+      "periods": ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"],
+      "kind": "normal",
+      "answer": {
+        "text": "Germany's revenue fell to $1,211,930 in March 2026, 27.2% below February and 31.0% below March 2025. Every product fell, by between 24.5% and 30.8% from February. Germany's forecast for March was also lower, so its attainment stayed between 91.1% and 92.6% in every month from January to May 2026: the shortfall against forecast is persistent rather than specific to March. Revenue recovered to $1,657,974 in April, but May is still 9.7% below the prior year. The dataset records the dip but not its cause, so I can't say why it happened.",
+        "citations": [
+          {
+            "marketId": "de",
+            "period": "2026-02",
+            "label": "Germany, Feb 2026"
+          },
+          {
+            "marketId": "de",
+            "period": "2026-03",
+            "label": "Germany, Mar 2026 (largest dip)"
+          },
+          {
+            "marketId": "de",
+            "productId": "nuvora",
+            "period": "2026-03",
+            "label": "Nuvora in Germany, Mar 2026 (largest product fall)"
+          },
+          {
+            "marketId": "de",
+            "period": "2026-04",
+            "label": "Germany, Apr 2026"
+          },
+          {
+            "marketId": "de",
+            "period": "2026-05",
+            "label": "Germany, May 2026"
+          }
+        ],
+        "confidence": "high"
+      }
+    },
+    {
+      "id": "apac-vs-europe",
+      "keywords": [
+        "apac",
+        "compare apac",
+        "apac and europe",
+        "europe and apac",
+        "europe vs"
+      ],
+      "periods": ["2026-05"],
+      "kind": "normal",
+      "answer": {
+        "text": "In May 2026, APAC is ahead of Europe on revenue, growth and forecast attainment. APAC earned $9,491,556 against a $9,051,254 forecast, 104.86% attainment, and grew 11.55% on the prior year; all four of its markets are on track, led by China at 106.63% attainment. Europe earned $7,057,380 against a $7,398,806 forecast, 95.39% attainment, and grew 1.72%; none of its five markets is on track, and Germany and the United Kingdom have its largest shortfalls against forecast.",
+        "citations": [
+          {
+            "regionId": "apac",
+            "period": "2026-05",
+            "label": "APAC, May 2026"
+          },
+          {
+            "regionId": "eu",
+            "period": "2026-05",
+            "label": "Europe, May 2026"
+          },
+          { "marketId": "cn", "period": "2026-05", "label": "China, May 2026" },
+          {
+            "marketId": "de",
+            "period": "2026-05",
+            "label": "Germany, May 2026"
+          },
+          {
+            "marketId": "gb",
+            "period": "2026-05",
+            "label": "United Kingdom, May 2026"
+          }
+        ],
+        "confidence": "high"
+      }
+    },
+    {
+      "id": "forecast-gap",
+      "keywords": [
+        "forecast miss",
+        "driving the",
+        "missing forecast",
+        "under forecast",
+        "below forecast",
+        "forecast gap",
+        "portfolio's forecast",
+        "shortfall"
+      ],
+      "periods": ["2026-05"],
+      "kind": "low_confidence",
+      "answer": {
+        "text": "There is no net forecast miss in May 2026. The portfolio earned $22,850,419 against a $22,748,448 forecast, 100.45% attainment. Shortfalls in individual markets are more than offset elsewhere: Germany ($141,058) and the United Kingdom ($117,597) have the largest market-level shortfalls, while APAC is $440,302 ahead of its forecast. The dataset does not record what drives each market's forecast or results, so I can't explain why these markets fell short.",
+        "citations": [
+          { "period": "2026-05", "label": "Portfolio, May 2026" },
+          {
+            "marketId": "de",
+            "period": "2026-05",
+            "label": "Germany, May 2026"
+          },
+          {
+            "marketId": "gb",
+            "period": "2026-05",
+            "label": "United Kingdom, May 2026"
+          },
+          { "regionId": "apac", "period": "2026-05", "label": "APAC, May 2026" }
+        ],
+        "confidence": "low"
+      }
+    },
+    {
+      "id": "summary-long",
+      "keywords": [
+        "summary",
+        "overview",
+        "how is the portfolio",
+        "portfolio health",
+        "full picture",
+        "give me a full"
+      ],
+      "periods": ["2026-05"],
+      "kind": "normal",
+      "answer": {
+        "text": "Here's the portfolio in May 2026, the latest month.\n\nThe portfolio earned $22,850,419 against a $22,748,448 forecast, 100.45% attainment, and grew 7.31% on the prior year. There is no net forecast miss: shortfalls in some markets are more than offset by markets ahead of plan.\n\nAPAC is the growth story, with 104.86% attainment and 11.55% growth, and all four of its markets on track. China is the largest market in the portfolio and the fastest growing, up 18.23%. North America is on plan at 100.98% attainment and 10.23% growth, with the United States and Canada both on track.\n\nEurope is the soft spot at 95.39% attainment and 1.72% growth. Germany and Spain are off track, and the United Kingdom, France and Italy are at risk. Germany and the United Kingdom have the largest shortfalls against forecast, and Germany is still below the prior year after a 27.2% fall in March. LATAM is at 97.99% attainment, with Brazil at risk and Mexico on track.\n\nIn short: six markets are flagged, two off track and four at risk. The data ends in May 2026, so it covers only two months of the current quarter, and it does not record the causes behind these results. Ask me about Germany, APAC against Europe, or the forecast gap for more detail.",
+        "citations": [
+          { "period": "2026-05", "label": "Portfolio, May 2026" },
+          {
+            "regionId": "apac",
+            "period": "2026-05",
+            "label": "APAC, May 2026"
+          },
+          { "marketId": "cn", "period": "2026-05", "label": "China, May 2026" },
+          {
+            "regionId": "na",
+            "period": "2026-05",
+            "label": "North America, May 2026"
+          },
+          {
+            "regionId": "eu",
+            "period": "2026-05",
+            "label": "Europe, May 2026"
+          },
+          {
+            "marketId": "de",
+            "period": "2026-03",
+            "label": "Germany, Mar 2026 (largest dip)"
+          },
+          {
+            "regionId": "latam",
+            "period": "2026-05",
+            "label": "LATAM, May 2026"
+          }
+        ],
+        "confidence": "medium"
+      }
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatMonth } from "@/market-data/format"
+import { monthSearch } from "./dashboard-search"
 import type { DashboardState } from "./dashboard-search"
 import type { Dataset, Period } from "@/market-data/dataset"
 
@@ -40,7 +41,7 @@ export function DashboardControls({
             void navigate({
               search: (prev) => ({
                 ...prev,
-                month: month === latestPeriod ? undefined : month,
+                month: monthSearch(dataset, month),
               }),
             })
           }

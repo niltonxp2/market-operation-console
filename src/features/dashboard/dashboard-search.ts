@@ -4,6 +4,24 @@ import type { Scope } from "@/market-data/metrics"
 
 export type DashboardView = "executive" | "analyst"
 
+/** KPIs the market map can show; revenue is the default and is omitted from the URL. */
+export const mapKpis = ["revenue", "growth", "attainment"] as const
+export type MapKpi = (typeof mapKpis)[number]
+
+/** Peer comparison compares markets or regions, never a mix; one color and line style per peer. */
+export type PeerKind = "market" | "region"
+export const MAX_PEERS = 5
+
+export interface PeerSet {
+  kind: PeerKind
+  /** In dataset order, so each set has one URL. */
+  ids: Array<string>
+}
+
+function isMapKpi(value: string | undefined): value is MapKpi {
+  return mapKpis.some((kpi) => kpi === value)
+}
+
 /**
  * Shareable dashboard state as it appears in the URL. Defaults (the latest
  * month and the executive view) are omitted so every state has one URL.
@@ -14,6 +32,9 @@ export interface DashboardSearch {
   region?: string
   market?: string
   product?: string
+  kpi?: Exclude<MapKpi, "revenue">
+  /** Comma-separated peer market or region ids. */
+  peers?: string
 }
 
 const optionalString = z.string().optional().catch(undefined)
@@ -25,6 +46,8 @@ const searchShape = z.object({
   region: optionalString,
   market: optionalString,
   product: optionalString,
+  kpi: optionalString,
+  peers: optionalString,
 })
 
 export function parseDashboardSearch(raw: object): DashboardSearch {
@@ -35,6 +58,8 @@ export function parseDashboardSearch(raw: object): DashboardSearch {
   if (parsed.region !== undefined) search.region = parsed.region
   if (parsed.market !== undefined) search.market = parsed.market
   if (parsed.product !== undefined) search.product = parsed.product
+  if (isMapKpi(parsed.kpi) && parsed.kpi !== "revenue") search.kpi = parsed.kpi
+  if (parsed.peers !== undefined) search.peers = parsed.peers
   return search
 }
 
@@ -69,14 +94,61 @@ export function normalizeDashboardSearch(
   if (dataset.products.some(({ id }) => id === search.product)) {
     normalized.product = search.product
   }
+  if (search.kpi !== undefined) normalized.kpi = search.kpi
+  const peers = peersSearch(parsePeers(dataset, search.peers))
+  if (peers !== undefined) normalized.peers = peers
   return normalized
+}
+
+/**
+ * Reads a peer set from the `peers` param. The first known id sets the kind;
+ * unknown ids, ids of the other kind, repeats and ids beyond the limit are dropped.
+ */
+export function parsePeers(
+  dataset: Dataset,
+  peers: string | undefined
+): PeerSet | undefined {
+  if (peers === undefined) return undefined
+  const entities = { market: dataset.markets, region: dataset.regions }
+  let kind: PeerKind | undefined
+  const requested = new Set<string>()
+  for (const id of peers.split(",")) {
+    const idKind = (["market", "region"] as const).find((candidate) =>
+      entities[candidate].some((entity) => entity.id === id)
+    )
+    if (idKind === undefined) continue
+    kind ??= idKind
+    if (idKind === kind && requested.size < MAX_PEERS) requested.add(id)
+  }
+  if (kind === undefined) return undefined
+  return {
+    kind,
+    ids: entities[kind]
+      .map((entity) => entity.id)
+      .filter((id) => requested.has(id)),
+  }
+}
+
+/** The `peers` URL param for a peer set; an empty set is omitted. */
+export function peersSearch(
+  peers: PeerSet | undefined
+): DashboardSearch["peers"] {
+  return peers && peers.ids.length > 0 ? peers.ids.join(",") : undefined
 }
 
 export function isNormalized(
   search: DashboardSearch,
   normalized: DashboardSearch
 ): boolean {
-  const keys = ["month", "view", "region", "market", "product"] as const
+  const keys = [
+    "month",
+    "view",
+    "region",
+    "market",
+    "product",
+    "kpi",
+    "peers",
+  ] as const
   return keys.every((key) => search[key] === normalized[key])
 }
 
@@ -84,6 +156,8 @@ export interface DashboardState {
   period: Period
   view: DashboardView
   scope: Scope
+  mapKpi: MapKpi
+  peers: PeerSet | undefined
 }
 
 /** Resolves normalized URL state to the period, view and scope it selects. */
@@ -99,7 +173,17 @@ export function dashboardState(
       marketId: search.market,
       productId: search.product,
     },
+    mapKpi: search.kpi ?? "revenue",
+    peers: parsePeers(dataset, search.peers),
   }
+}
+
+/** The `month` URL param for a period; the latest month is the default and is omitted. */
+export function monthSearch(
+  dataset: Dataset,
+  period: Period
+): DashboardSearch["month"] {
+  return period === dataset.meta.latestPeriod ? undefined : period
 }
 
 /** The drill-path part of the URL for a scope; levels outside the scope are cleared. */

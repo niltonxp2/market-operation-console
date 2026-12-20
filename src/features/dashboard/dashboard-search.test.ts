@@ -66,4 +66,28 @@ describe("normalizeDashboardSearch", () => {
       })
     ).toEqual({ region: "eu", product: "calyx" })
   })
+
+  it("keeps a non-default map KPI and omits revenue, the default, or an unknown KPI", () => {
+    expect(normalizeDashboardSearch(dataset, { kpi: "attainment" })).toEqual({
+      kpi: "attainment",
+    })
+    expect(normalizeDashboardSearch(dataset, { kpi: "revenue" })).toEqual({})
+    expect(normalizeDashboardSearch(dataset, { kpi: "share" })).toEqual({})
+  })
+
+  it("keeps a peer set of one kind in dataset order, dropping unknown, repeated, mixed and excess ids", () => {
+    expect(
+      normalizeDashboardSearch(dataset, { peers: "fr,atlantis,de,fr,eu" })
+    ).toEqual({ peers: "de,fr" })
+    expect(
+      normalizeDashboardSearch(dataset, { peers: "x,apac,de,eu" })
+    ).toEqual({ peers: "eu,apac" })
+    expect(
+      normalizeDashboardSearch(dataset, { peers: "mx,br,in,cn,jp,au,us" })
+    ).toEqual({ peers: "jp,cn,in,br,mx" })
+    expect(normalizeDashboardSearch(dataset, { peers: "atlantis," })).toEqual(
+      {}
+    )
+    expect(normalizeDashboardSearch(dataset, { peers: ["de"] })).toEqual({})
+  })
 })

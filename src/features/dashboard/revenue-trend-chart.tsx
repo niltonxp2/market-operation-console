@@ -2,6 +2,7 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceDot,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -18,6 +19,7 @@ import {
   formatMonth,
   formatShortMonth,
 } from "@/market-data/format"
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion"
 import type { ChartConfig } from "@/components/ui/chart"
 import type { Period } from "@/market-data/dataset"
 import type { CitedAnomaly, TrendPoint } from "@/market-data/metrics"
@@ -32,6 +34,10 @@ interface RevenueTrendChartProps {
   points: Array<TrendPoint>
   /** Source anomalies to mark, labelled with the market that reported them. */
   anomalies: ReadonlyArray<CitedAnomaly>
+  /** The month marked on the full trend. */
+  selectedPeriod: Period
+  /** Called with the month of a clicked point. */
+  onSelectPeriod: (period: Period) => void
   currency: string
   locale: string
   title: string
@@ -42,18 +48,25 @@ interface RevenueTrendChartProps {
 export function RevenueTrendChart({
   points,
   anomalies,
+  selectedPeriod,
+  onSelectPeriod,
   currency,
   locale,
   title,
   description,
 }: RevenueTrendChartProps) {
+  const animate = !usePrefersReducedMotion()
   const compact = (value: number) =>
     formatCurrency(value, { currency, locale, compact: true })
+  const selectedIndex = points.findIndex(
+    (point) => point.period === selectedPeriod
+  )
+  const selected = points.at(selectedIndex)
 
   return (
     <ChartContainer
       config={chartConfig}
-      className="aspect-auto h-72 w-full"
+      className="aspect-auto h-72 w-full [&_.recharts-surface]:cursor-pointer"
       role="figure"
       aria-label={title}
       aria-description={description}
@@ -61,7 +74,11 @@ export function RevenueTrendChart({
       <LineChart
         accessibilityLayer
         data={points}
-        margin={{ top: 16, right: 8, left: 8, bottom: 0 }}
+        margin={{ top: 24, right: 8, left: 8, bottom: 0 }}
+        onClick={({ activeLabel }) => {
+          const period = points.find((point) => point.period === activeLabel)
+          if (period) onSelectPeriod(period.period)
+        }}
       >
         <CartesianGrid vertical={false} />
         <XAxis
@@ -84,7 +101,9 @@ export function RevenueTrendChart({
             <ChartTooltipContent
               labelFormatter={(_, payload) => {
                 const period = payload[0]?.payload?.period as Period | undefined
-                return period ? formatMonth(period, locale) : null
+                if (!period) return null
+                const month = formatMonth(period, locale)
+                return period === selectedPeriod ? `${month} (selected)` : month
               }}
               formatter={(value, name) => (
                 <div className="flex w-full justify-between gap-4">
@@ -113,6 +132,21 @@ export function RevenueTrendChart({
             }}
           />
         ))}
+        {selected && (
+          <ReferenceLine
+            x={selected.period}
+            stroke="var(--foreground)"
+            strokeWidth={1.5}
+            className="selected-month-line"
+            label={(props: { viewBox?: unknown }) => (
+              <SelectedMonthLabel
+                viewBox={props.viewBox}
+                month={formatShortMonth(selected.period, locale)}
+                alignEnd={selectedIndex >= points.length / 2}
+              />
+            )}
+          />
+        )}
         <Line
           dataKey="priorYear"
           type="monotone"
@@ -120,6 +154,7 @@ export function RevenueTrendChart({
           strokeWidth={2}
           strokeDasharray="2 4"
           dot={false}
+          isAnimationActive={animate}
         />
         <Line
           dataKey="actual"
@@ -127,6 +162,7 @@ export function RevenueTrendChart({
           stroke="var(--color-actual)"
           strokeWidth={2.5}
           dot={false}
+          isAnimationActive={animate}
         />
         <Line
           dataKey="forecast"
@@ -135,9 +171,57 @@ export function RevenueTrendChart({
           strokeWidth={2}
           strokeDasharray="8 4"
           dot={false}
+          isAnimationActive={animate}
         />
+        {selected && (
+          <ReferenceDot
+            x={selected.period}
+            y={selected.actual}
+            r={6}
+            fill="var(--background)"
+            stroke="var(--color-actual)"
+            strokeWidth={3}
+            className="selected-month-point"
+          />
+        )}
         <ChartLegend content={<ChartLegendContent />} />
       </LineChart>
     </ChartContainer>
+  )
+}
+
+/** Names the selected month above the plot, on the side with room for the text. */
+function SelectedMonthLabel({
+  viewBox,
+  month,
+  alignEnd,
+}: {
+  viewBox: unknown
+  month: string
+  alignEnd: boolean
+}) {
+  if (
+    typeof viewBox !== "object" ||
+    viewBox === null ||
+    !("x" in viewBox) ||
+    !("y" in viewBox) ||
+    typeof viewBox.x !== "number" ||
+    typeof viewBox.y !== "number"
+  ) {
+    return null
+  }
+  return (
+    <text
+      // Offsets centre the ▼ glyph over the line.
+      x={viewBox.x + (alignEnd ? 5 : -5)}
+      y={viewBox.y - 8}
+      textAnchor={alignEnd ? "end" : "start"}
+      fill="var(--foreground)"
+      fontSize={11}
+      fontWeight={600}
+      className="selected-month-label"
+    >
+      {alignEnd ? `Selected: ${month} ▼` : `▼ Selected: ${month}`}
+    </text>
   )
 }

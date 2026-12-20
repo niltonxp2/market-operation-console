@@ -28,14 +28,22 @@ export function formatCurrency(
     currency: options.currency,
     currencyDisplay: "code",
     notation: options.compact ? "compact" : "standard",
+    // An explicit minimum keeps server (Node) and browser ICU output identical for hydration.
+    minimumFractionDigits: 0,
     maximumFractionDigits: options.compact ? 1 : 0,
   }).format(amount)
 }
 
-export function formatNumber(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(
-    value
-  )
+export function formatNumber(
+  value: number,
+  locale: string,
+  options: { compact?: boolean } = {}
+): string {
+  return new Intl.NumberFormat(locale, {
+    notation: options.compact ? "compact" : "standard",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: options.compact ? 1 : 0,
+  }).format(value)
 }
 
 function formatPeriod(

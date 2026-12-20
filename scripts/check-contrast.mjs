@@ -63,6 +63,13 @@ for (const name of tokens.keys()) {
     checks.push(["background", name, 3], ["card", name, 3])
 }
 checks.push(["interpretation", "interpretation-border", 3])
+// Covered countries' outline must stand out on every map fill, including non-covered neighbours.
+for (const name of tokens.keys()) {
+  if (
+    /^map-(sequential|diverging)-|^map-(outside-scope|no-coverage)$/.test(name)
+  )
+    checks.push([name, "map-covered-stroke", 3])
+}
 
 let failed = 0
 for (const [surface, foreground, minimum] of checks) {

@@ -43,11 +43,86 @@ Shareable dashboard state lives in the URL, so a copied link restores the same e
 | `region`  | Drill path: region                                                           | Portfolio          |
 | `market`  | Drill path: market (its region is always set to match)                       | —                  |
 | `product` | Product filter; within a market it is the deepest drill level (product view) | All products       |
+| `kpi`     | Market map KPI: `growth` (vs prior year) or `attainment` (vs forecast)       | Revenue            |
+| `peers`   | Peer comparison: comma-separated market ids or region ids, up to 5           | No peers           |
 
 The route checks only the parameter shapes. The dashboard then normalizes them against the dataset ([`dashboard-search.ts`](./src/features/dashboard/dashboard-search.ts)): unknown, malformed or out-of-horizon values are dropped, an incompatible region is replaced by the market's own, defaults are omitted, and the URL is replaced with the normalized form. Drilling down, and changing the view or month, keep the other selections. A breadcrumb moves back up and clears the levels below it, including the product.
 
+A peer set holds markets or regions, never both: the first known id sets the kind, and unknown ids, ids of the other kind, repeats and ids beyond five are dropped. Peers are stored in dataset order so each set has one URL.
+
 Source status and share are shown only for whole markets in the latest month, never for historical months or product slices.
+
+## Revenue trend
+
+Both views show one revenue trend card for the current scope ([`revenue-trend-card.tsx`](./src/features/dashboard/revenue-trend-card.tsx)): actual, forecast and prior-year revenue across every available month, with source anomalies marked by dashed lines naming the market. The selected month is marked on the full history (a solid vertical line, a ringed point on the actual line and a "Selected" label) rather than cropping it, and the card lists that month's actual, forecast and prior-year revenue with the calculated variance and growth.
+
+- Series differ by line style (actual solid, forecast dashed, prior year dotted) as well as color, and the chart has an accessible name and description. The Recharts accessibility layer lets keyboard users step through points and read the tooltip.
+- Clicking a point selects its month. The "Monthly history" table in the card is the tabular equivalent: every month with exact values and calculated ratios, the selected month marked, and a link on each other month that selects it. It starts collapsed, except in the analyst view at product scope, which has no breakdown table.
+- Chart animation is off when the browser asks for reduced motion.
+
+## Market map
+
+At portfolio and region scope, both views show a choropleth of the selected KPI for every market in scope, for the selected month and product filter ([`market-map.tsx`](./src/features/dashboard/market-map.tsx)). Country outlines are the Natural Earth 1:110m admin-0 countries (public domain), bundled locally through the [`world-atlas`](https://github.com/topojson/world-atlas) package (ISC) and projected with D3 geo (Equal Earth). Markets join to countries by ISO 3166-1 code; a unit test checks that all 13 markets resolve to their own country.
+
+- Revenue uses five equal classes from zero; growth and attainment use five classes around zero growth and 100% attainment (more than 5% either side, up to 5%, and exactly zero). A KPI with a zero denominator is hatched and labelled unavailable, never placed in a zero class.
+- Covered countries have a dark outline; countries the dataset does not cover are plain light grey with a light outline, so missing data never reads as a low value. At region scope, markets in other regions are mid-grey with a dashed outline and are not compared.
+- The legend names every class with its market count, and each country has a hover title. The table under the map is the keyboard and screen-reader equivalent: it lists each market's exact value and class name, and its links open the same market as clicking the country (the map itself is a single image to assistive technology).
+
+## Forecast variance heatmap
+
+The analyst view shows a markets × months table of calculated forecast variance, (actual − forecast) / forecast, for every month ([`variance-heatmap.tsx`](./src/features/dashboard/variance-heatmap.tsx)). It covers the portfolio's or region's markets; at market scope it keeps the market's region in view and outlines the selected cell. A product filter narrows every cell to that product. The last column counts the months below forecast, so a persistent shortfall ("24 of 24") stands apart from an isolated one.
+
+- Cells use the variance tokens: light pairs below 5% either side, the same pairs inverted at 5% or more, and separate classes for exactly on forecast and unavailable (zero forecast). Each cell shows its signed value (`+4.3%`, `-0.0%` keeps the sign of a tiny miss, `0.0%`, `n/a`), so direction never depends on color.
+- Source anomalies are a flag chip on the cell's corner with its own token pair and a hover note. They are listed separately in the legend and never change a cell's calculated class.
+- Selecting a cell sets its market and month on the drill path. The table is an ARIA grid with one tab stop: arrow keys, Home/End and Ctrl+Home/End move between cells and Enter selects one. Each cell's accessible name gives the market, month, value, class, any anomaly and whether it is selected.
+
+## Peer comparison
+
+The analyst view compares up to five peer markets or regions on a Recharts radar ([`peer-comparison.tsx`](./src/features/dashboard/peer-comparison.tsx)). A "Compare" toggle picks markets or regions and a toggle button per peer adds or removes it; both are keyboard operable and every change is a history entry. Every peer uses the selected month and product filter.
+
+- Axes: actual revenue, units, growth vs prior year and forecast attainment (calculated from summed facts), plus the source's market share. Share is a latest-month, whole-market source figure, so it is unavailable for regions, historical months and product filters.
+- Each axis has its own scale, chosen to cover every peer and a reference point (zero, or 100% for attainment), and labelled on the chart with its centre and outer-ring values. Distances therefore compare peers on one axis, not across axes.
+- A measure that is unavailable for any peer is not plotted, so it never reads as zero. The chart says which measures were left out, and the table shows "Unavailable" with the reason.
+- The exact-values table under the chart lists every measure for every peer with its axis scale. Its peer headers open that peer on the drill path.
+- Peers differ by line style (solid, dashed, dotted, dash-dot, long dash) as well as color. The legend, picker and table headers show the same line sample.
+
+## Demo assistant
+
+A clearly labeled demo assistant sits beside the dashboard ([`src/features/assistant/`](./src/features/assistant/)). It is not a language model: `POST /api/chat` ([`routes/api/chat.ts`](./src/routes/api/chat.ts)) matches the question against corrected fixtures ([`src/features/assistant/fixtures.json`](./src/features/assistant/fixtures.json)) and streams the canned answer as Server-Sent Events, following the starter [streaming contract](./frontend-assignment-starter-pack/CONTRACT.md) (`token` frames, then one terminal `done` with kind, confidence and citations, or a single `error`).
+
+- The route validates `{ "question": string }` (1 to 500 characters) and answers anything else with a 400 JSON error. It never logs the question text. Generation stops as soon as the client disconnects or cancels the body.
+- The client parses the stream incrementally: frames and multi-byte characters may be split across chunks, every frame is validated against the contract, and a malformed frame or a stream that ends before its terminal event is a failure. Token text is concatenated exactly as sent.
+- An answer is complete only once its `done` metadata arrives; confidence and citations come only from that event. Until then the answer shows a waiting state, then the streamed text.
+- **Stop** aborts the request while an answer streams. The text received so far stays visible, marked as a partial answer with no confidence or citations.
+- An `error` event, a `done` of kind `error`, a malformed frame or a premature end of stream leaves a persistent failure alert in the answer (never only a toast), keeps any partial text marked as partial, and offers **Retry**, which asks the same question again in place.
+- Low-confidence and declined (`abstain`) answers carry a plain-language note explaining how far to trust them.
+- A single polite status region announces "answering", completion (with confidence and citation count), stopping or failure. Individual tokens are never announced.
+- Answers sit on the assistant interpretation surface in an `aside` outside `main`, separate from the authoritative dashboard figures. Example questions show what the demo can answer.
+
+### Verifying citations
+
+[`citation-target.ts`](./src/features/assistant/citation-target.ts) resolves each citation against the canonical market, region, product and month identifiers. A citation resolves only when it names a month in the dataset and every identifier it names exists and agrees (a market's region must be that market's region); a citation with only a month is the portfolio. Anything else is unresolved: it is listed with the reason and offers no preview or dashboard link, so it never focuses a broader or unrelated scope.
+
+A resolved citation opens a shadcn Sheet labeled "Reported source data" with the cited scope's exact figures and its next drill level, calculated from the dataset, not from the answer text. Focus moves to the sheet title and returns to the citation when the sheet closes. **Open … in the dashboard** replaces the month, drill path and product filter with the cited ones, keeps the view, map KPI and peer set, and closes the sheet. It is an ordinary navigation, so Back and Forward move between the previous dashboard state and the evidence; the conversation lives in React state beside the route and is unaffected.
+
+### Fixture answers and known demo cases
+
+Several starter answers contradicted the canonical dataset (for example, a net forecast miss, three at-risk markets, and Spain "close to plan"). The corrected fixtures keep the starter file's shape and keywords but restate every figure from the data, and [`fixtures.test.ts`](./src/features/assistant/fixtures.test.ts) recalculates each figure from the dataset. The dataset itself is unchanged.
+
+| Scenario (example question)                        | Kind, confidence    | What it says                                                                                                                                                       |
+| -------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Which markets are at risk this quarter?            | normal, high        | May 2026 source flags: Germany and Spain off track; the UK, France, Italy and Brazil at risk. Germany and the UK have the largest dollar shortfalls. No June data. |
+| Why did Germany dip in March?                      | normal, high        | March revenue fell 27.2% from February across every product; the forecast fell too, so attainment stayed near 92%. The cause is not in the data.                   |
+| How does APAC compare with Europe?                 | normal, high        | May 2026 revenue, forecast, attainment and growth for both regions.                                                                                                |
+| What's driving the portfolio's forecast gap?       | low confidence, low | No net miss: $22,850,419 actual against $22,748,448 forecast (100.45%). Names the largest shortfalls but cannot explain them.                                      |
+| Give me a full summary of portfolio health.        | normal, medium      | Long, multi-paragraph answer that exercises streaming and Stop.                                                                                                    |
+| Anything else                                      | low confidence, low | Says there is no prepared answer and lists the supported scenarios.                                                                                                |
+| A month outside June 2024 to May 2026, "next year" | abstain, low        | Declines: no data outside the horizon.                                                                                                                             |
+| A month in the horizon the answer does not cover   | abstain, low        | Declines rather than answering with another month's figures (for example "at risk in 2025").                                                                       |
+| Any question containing "force error"              | `error` event       | Simulated upstream failure.                                                                                                                                        |
+
+Dates in a question (`2026-03`, "March 2026", "March", "Q1 2026", "2025", "this/last/next quarter", "next month/year") resolve against the dataset's latest month, not today's date. "May" counts as a month only after a preposition or before a year, so "Which markets may need attention?" is not read as a date.
 
 ## Theme
 
-Colors are semantic CSS variables in [`src/styles.css`](./src/styles.css) (light theme only; tokens are structured so a dark theme can be added). Besides the shadcn tokens, the theme defines surface/foreground pairs for source status (on track, at risk, off track), calculated variance (positive, negative, zero, unavailable), user alert match, source anomaly and assistant interpretation, plus a five-color chart palette. `npm run check:contrast` enforces 4.5:1 for each text pair and 3:1 for chart marks.
+Colors are semantic CSS variables in [`src/styles.css`](./src/styles.css) (light theme only; tokens are structured so a dark theme can be added). Besides the shadcn tokens, the theme defines surface/foreground pairs for source status (on track, at risk, off track), calculated variance (positive, negative, zero, unavailable), user alert match, source anomaly and assistant interpretation, plus a five-color chart palette and the market map classes. `npm run check:contrast` enforces 4.5:1 for each text pair, 3:1 for chart marks, and 3:1 for the covered-country outline on every map fill.

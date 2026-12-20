@@ -14,37 +14,33 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  formatCurrency,
-  formatMonth,
-  formatNumber,
-  formatPercent,
-} from "@/market-data/format"
+import { formatCurrency, formatMonth, formatNumber } from "@/market-data/format"
 import {
   marketSourceSnapshot,
   scopeBreakdown,
   scopeSummary,
 } from "@/market-data/metrics"
 import { DrillLink, breakdownTitle, scopeLabel } from "./drill-path"
+import { FactCells, RatioCells, RatioValue } from "./monthly-history-table"
+import { PeerComparison } from "./peer-comparison"
+import { RevenueTrendCard } from "./revenue-trend-card"
+import { VarianceHeatmap } from "./variance-heatmap"
 import {
   CalculatedChange,
   SourceStatusBadge,
   UnavailableValue,
 } from "./metric-indicators"
+import type { PeerSet } from "./dashboard-search"
 import type { ReactNode } from "react"
 import type { Dataset, Period } from "@/market-data/dataset"
-import type {
-  BreakdownRow,
-  Ratio,
-  Scope,
-  ScopeSummary,
-} from "@/market-data/metrics"
+import type { BreakdownRow, Scope, ScopeSummary } from "@/market-data/metrics"
 
 interface AnalystViewProps {
   dataset: Dataset
   scope: Scope
   period: Period
   locale: string
+  peers: PeerSet | undefined
 }
 
 /** Dense, exact figures for the current scope and its next drill level. */
@@ -53,6 +49,7 @@ export function AnalystView({
   scope,
   period,
   locale,
+  peers,
 }: AnalystViewProps) {
   const { currency } = dataset.meta
   const summary = scopeSummary(dataset, scope, period)
@@ -119,7 +116,15 @@ export function AnalystView({
         </Card>
       </section>
 
-      {breakdown.length > 0 ? (
+      <RevenueTrendCard
+        dataset={dataset}
+        scope={scope}
+        period={period}
+        locale={locale}
+        tableDefaultOpen={breakdown.length === 0}
+      />
+
+      {breakdown.length > 0 && (
         <BreakdownTable
           title={breakdownTitle(dataset, scope)}
           caption={`${breakdownTitle(dataset, scope)}, ${monthLabel}${scope.productId ? `, ${label} only` : ""}. Select a name to drill down.`}
@@ -129,16 +134,22 @@ export function AnalystView({
           locale={locale}
           money={money}
         />
-      ) : (
-        <MonthlyHistoryTable
-          dataset={dataset}
-          scope={scope}
-          period={period}
-          label={label}
-          locale={locale}
-          money={money}
-        />
       )}
+
+      <VarianceHeatmap
+        dataset={dataset}
+        scope={scope}
+        period={period}
+        locale={locale}
+      />
+
+      <PeerComparison
+        dataset={dataset}
+        peers={peers}
+        period={period}
+        productId={scope.productId}
+        locale={locale}
+      />
     </div>
   )
 }
@@ -152,12 +163,7 @@ function Metric({ term, children }: { term: string; children: ReactNode }) {
   )
 }
 
-function RatioValue({ ratio, locale }: { ratio: Ratio; locale: string }) {
-  if (ratio === null) return <UnavailableValue />
-  return <>{formatPercent(ratio, { locale, fractionDigits: 2 })}</>
-}
-
-function ScopeSourceStatus({
+export function ScopeSourceStatus({
   dataset,
   scope,
   period,
@@ -301,144 +307,5 @@ function BreakdownTable({
         </CardContent>
       </Card>
     </section>
-  )
-}
-
-function MonthlyHistoryTable({
-  dataset,
-  scope,
-  period,
-  label,
-  locale,
-  money,
-}: {
-  dataset: Dataset
-  scope: Scope
-  period: Period
-  label: string
-  locale: string
-  money: (amount: number) => string
-}) {
-  const history = [...dataset.meta.periods]
-    .reverse()
-    .map((month) => scopeSummary(dataset, scope, month))
-  return (
-    <section aria-labelledby="monthly-history-title">
-      <Card>
-        <CardHeader>
-          <CardTitle id="monthly-history-title">
-            <h3>Monthly history</h3>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableCaption>
-              {label} by month, newest first. The selected month is marked.
-            </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">Month</TableHead>
-                <TableHead scope="col" className="text-right">
-                  Actual
-                </TableHead>
-                <TableHead scope="col" className="text-right">
-                  Forecast
-                </TableHead>
-                <TableHead scope="col" className="text-right">
-                  Prior year
-                </TableHead>
-                <TableHead scope="col" className="text-right">
-                  Units
-                </TableHead>
-                <TableHead scope="col">Growth</TableHead>
-                <TableHead scope="col" className="text-right">
-                  Attainment
-                </TableHead>
-                <TableHead scope="col">Variance</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {history.map((row) => {
-                const isSelected = row.period === period
-                return (
-                  <TableRow
-                    key={row.period}
-                    aria-current={isSelected ? "date" : undefined}
-                    data-state={isSelected ? "selected" : undefined}
-                  >
-                    <TableHead scope="row">
-                      <time dateTime={row.period}>
-                        {formatMonth(row.period, locale)}
-                      </time>
-                      {isSelected && " (selected)"}
-                    </TableHead>
-                    <FactCells
-                      totals={row.totals}
-                      locale={locale}
-                      money={money}
-                    />
-                    <RatioCells row={row} locale={locale} />
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-    </section>
-  )
-}
-
-function FactCells({
-  totals,
-  locale,
-  money,
-}: {
-  totals: ScopeSummary["totals"]
-  locale: string
-  money: (amount: number) => string
-}) {
-  return (
-    <>
-      <TableCell className="text-right tabular-nums">
-        {money(totals.actual)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {money(totals.forecast)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {money(totals.priorYear)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatNumber(totals.units, locale)}
-      </TableCell>
-    </>
-  )
-}
-
-function RatioCells({
-  row,
-  locale,
-}: {
-  row: Pick<ScopeSummary, "growth" | "attainment" | "variance">
-  locale: string
-}) {
-  return (
-    <>
-      <TableCell>
-        <CalculatedChange ratio={row.growth} comparison="YoY" locale={locale} />
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        <RatioValue ratio={row.attainment} locale={locale} />
-      </TableCell>
-      <TableCell>
-        <CalculatedChange
-          ratio={row.variance}
-          comparison="vs forecast"
-          locale={locale}
-          fractionDigits={2}
-        />
-      </TableCell>
-    </>
   )
 }

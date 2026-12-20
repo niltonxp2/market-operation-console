@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The app runs on the specified stack in development and as a Node/Nitro production build; lint, formatting, type checking and the production build pass and stay green for every later ticket.
 - [x] shadcn/ui is initialized on the Radix base with Tailwind CSS v4 and CSS-variable tokens (ADR 0001), including the domain tokens for source status, calculated variance, alert match, source anomaly, assistant interpretation and the chart palette, with WCAG AA contrast for each pair.
