@@ -343,7 +343,7 @@ The options I weighed for each area, and what I picked.
 
 ## Testing
 
-114 Vitest tests (93 cases, some parameterised with `it.each`) in 16 files, and 26 Playwright tests in 10 files. CI runs both on every push; Playwright runs against the production build, not the dev server.
+114 Vitest tests in 16 files (some parameterised with `it.each`), and 26 Playwright tests in 10 files. CI runs both on every push; Playwright runs against the production build, not the dev server.
 
 **Unit (Vitest)**: pure logic where boundary cases are cheap and deterministic.
 
