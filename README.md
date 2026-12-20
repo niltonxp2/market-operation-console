@@ -6,25 +6,50 @@ A front-end console over the canonical starter dataset in [`frontend-assignment-
 
 Requires Node 22+ and npm.
 
-| Command                  | What it does                                                                     |
-| ------------------------ | -------------------------------------------------------------------------------- |
-| `npm ci`                 | Install the locked dependencies                                                  |
-| `npm run dev`            | Development server on http://localhost:3000                                      |
-| `npm run build`          | Node/Nitro production build into `.output/`                                      |
-| `npm start`              | Serve the production build (`PORT` defaults to 3000)                             |
-| `npm run lint`           | ESLint (TypeScript and React Hooks rules)                                        |
-| `npm run format:check`   | Prettier check (`npm run format` to write)                                       |
-| `npm run typecheck`      | Strict TypeScript                                                                |
-| `npm run check:contrast` | WCAG AA contrast check for every theme token pair                                |
-| `npm test`               | Vitest unit tests                                                                |
-| `npm run test:e2e`       | Playwright smoke tests against the production server (run `npm run build` first) |
-| `npm run verify`         | All of the above in order                                                        |
+| Command                    | What it does                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------- |
+| `npm ci`                   | Install the locked dependencies                                                  |
+| `npm run dev`              | Development server on http://localhost:3000                                      |
+| `npm run build`            | Node/Nitro production build into `.output/`                                      |
+| `npm start`                | Serve the production build (`PORT` defaults to 3000)                             |
+| `npm run lint`             | ESLint (TypeScript and React Hooks rules)                                        |
+| `npm run format:check`     | Prettier check (`npm run format` to write)                                       |
+| `npm run typecheck`        | Strict TypeScript                                                                |
+| `npm run check:contrast`   | WCAG AA contrast check for every theme token pair                                |
+| `npm test`                 | Vitest unit tests                                                                |
+| `npm run test:e2e`         | Playwright smoke tests against the production server (run `npm run build` first) |
+| `npm run test:journey`     | Only the [demo journey](#demo-journey), against the production server            |
+| `npm run test:journey:dev` | The demo journey against the Vite dev server                                     |
+| `npm run verify`           | All of the above in order                                                        |
 
-Run `npx playwright install chromium` once before the first end-to-end run.
+Run `npx playwright install chromium` once before the first end-to-end run. Playwright starts its own server on port 4173 (`npm start`, or `vite dev` when `E2E_TARGET=dev`) and reuses one already listening there outside CI, so stop any stale server on that port before a run. The other end-to-end specs are tuned for the production server.
+
+### Deployment
+
+`npm ci && npm run build` produces a self-contained Node server in `.output/`. Run it with `node .output/server/index.mjs` (or `npm start`) on Node 22+, setting `PORT` as needed. It needs no database, environment secrets or network access: the starter dataset and assistant fixtures are bundled, and `POST /api/chat` streams from the same process. Any reverse proxy in front of it must not buffer `text/event-stream` responses, or answers arrive all at once.
 
 ## Stack
 
-React 19 with React Compiler, TanStack Start and Router on Vite, strict TypeScript, Nitro for the Node production server, Zod at the data boundary, and shadcn/ui on Radix with Tailwind CSS v4 ([ADR 0001](./docs/adr/0001-shadcn-ui-on-radix-with-tailwind-tokens.md)).
+React 19 with React Compiler, TanStack Start and Router on Vite, strict TypeScript, Nitro for the Node production server, Zod at the data boundary, Recharts for the trend and radar, D3 geo for the map, and shadcn/ui on Radix with Tailwind CSS v4.
+
+- **TanStack Start and Router**: server-side rendering and a server-only data loader keep the raw dataset off the client, a server route hosts the streaming assistant endpoint in the same app, and typed, validated search params make the URL the dashboard's state.
+- **Zod**: schemas validate the dataset, the URL shape, the chat request and stream frames, the fixtures and the alert form, so untrusted input is checked where it enters.
+- **shadcn/ui on Radix with Tailwind tokens**: accessible primitives as owned code, themed through semantic CSS variables that carry the domain tokens. See [ADR 0001](./docs/adr/0001-shadcn-ui-on-radix-with-tailwind-tokens.md) for the options considered.
+- **Recharts and D3 geo**: Recharts (also behind shadcn's Chart component) covers the line and radar charts with a keyboard accessibility layer; the choropleth is a plain SVG projected with D3 geo, so it needs no map tiles or API key.
+
+## State ownership
+
+Each piece of state has one owner, chosen by who should see it and how long it should last:
+
+| State                                                  | Owner                                | Lifetime and sharing                                                                        |
+| ------------------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Dataset and assistant fixtures                         | Server (route loader, `/api/chat`)   | Immutable for the process; validated once, never sent raw                                   |
+| Month, view, drill path, product, map KPI, peer set    | URL search params                    | Shareable links; Back/Forward step through committed selections ([below](#dashboard-state)) |
+| Assistant conversation, streaming status, open preview | React state beside the route content | This tab only; survives dashboard navigation, cleared on reload                             |
+| Market alert rule                                      | Browser `localStorage`               | This browser only; never sent to the server ([below](#market-alerts))                       |
+| Transient UI (open selects, collapsed tables, drafts)  | Component state                      | Not persisted                                                                               |
+
+Figures on screen are always derived from the dataset and the URL state, never from assistant text or alert rules.
 
 ## Source data
 
@@ -107,6 +132,13 @@ A clearly labeled demo assistant sits beside the dashboard ([`src/features/assis
 - A single polite status region announces "answering", completion (with confidence and citation count), stopping or failure. Individual tokens are never announced.
 - Answers sit on the assistant interpretation surface in an `aside` outside `main`, separate from the authoritative dashboard figures. Example questions show what the demo can answer.
 
+### Limits
+
+- It answers only the prepared scenarios below, by keyword match. It does not read the dashboard's current selection, reason over the dataset at request time, or remember earlier questions; a follow-up is matched on its own.
+- Its text is interpretation. The dashboard figures and the citation previews, both calculated from the dataset, are the evidence; the answer never changes the dashboard unless you open a citation.
+- Explanations of causes (why Germany dipped, what drives a gap) are out of reach: the data has no drivers, so answers say so.
+- The conversation is not stored: reloading the page clears it.
+
 ### Verifying citations
 
 [`citation-target.ts`](./src/features/assistant/citation-target.ts) resolves each citation against the canonical market, region, product and month identifiers. A citation resolves only when it names a month in the dataset and every identifier it names exists and agrees (a market's region must be that market's region); a citation with only a month is the portfolio. Anything else is unresolved: it is listed with the reason and offers no preview or dashboard link, so it never focuses a broader or unrelated scope.
@@ -130,6 +162,29 @@ Several starter answers contradicted the canonical dataset (for example, a net f
 | Any question containing "force error"              | `error` event       | Simulated upstream failure.                                                                                                                                        |
 
 Dates in a question (`2026-03`, "March 2026", "March", "Q1 2026", "2025", "this/last/next quarter", "next month/year") resolve against the dataset's latest month, not today's date. "May" counts as a month only after a preposition or before a year, so "Which markets may need attention?" is not read as a date.
+
+## Accessibility
+
+- **Landmarks and names**: one `main` for the dashboard and a labelled `aside` for the assistant; headings name the view and scope, and every chart, table, region and control has an accessible name.
+- **Keyboard**: everything is reachable with Tab and visible focus rings. Charts that are pointer targets have keyboard equivalents: the map's market table, the trend's monthly history links, the heatmap's ARIA grid (arrow keys, Enter) and the peer toggles. Radix handles menus, toggle groups and the citation sheet, which moves focus to its title and returns it on close.
+- **Never color alone**: source status, alert matches and map classes are text labels; variance values are signed; chart series and peers differ by line style; unavailable values are labelled, never shown as zero.
+- **Contrast**: `npm run check:contrast` enforces WCAG AA for every token pair (see [Theme](#theme)).
+- **Announcements**: the assistant has one polite status region; streamed tokens are not announced, and failures are persistent alerts.
+- **Motion**: chart animation is off when the browser asks for reduced motion.
+
+## Demo journey
+
+One path that exercises the dashboard and assistant together, keyboard only. [`e2e/demo-journey.spec.ts`](./e2e/demo-journey.spec.ts) runs it with Tab, Enter and arrow keys against the production server and the real `/api/chat` endpoint, and fails on any browser error or failed request (`npm run test:journey`, or `npm run test:journey:dev` for the dev server).
+
+1. Open `/`, the executive overview for the portfolio in May 2026.
+2. In the **Market map**, Tab to **Germany** in the table under the map (the map's keyboard equivalent) and press Enter. The URL becomes `?region=eu&market=de`; revenue is USD 1,676,586 and the source status reads "Off track".
+3. Open the **Month** picker, choose **April 2026**. The URL gains `month=2026-04`; revenue is USD 1,657,974.
+4. In the **Demo assistant**, type "Why did Germany dip in March?" and press Enter. The answer streams, then shows "Confidence: High" with five citations.
+5. Open the citation **Germany, Mar 2026 (largest dip)**. The "Reported source data" sheet shows USD 1,211,930 and -31.0% YoY, calculated from the dataset; the URL is unchanged.
+6. Choose **Open Germany, March 2026 in the dashboard**. The URL becomes `?month=2026-03&region=eu&market=de` and the dashboard shows USD 1,211,930.
+7. Press Back: April 2026 returns, with the answer still in the conversation. Back again reaches May 2026; Forward twice returns to March 2026.
+
+Other cases worth trying are in [Fixture answers and known demo cases](#fixture-answers-and-known-demo-cases): "force error" for the failure alert and Retry, "Give me a full summary of portfolio health." for Stop, and "next year" for a declined answer.
 
 ## Theme
 

@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test"
 
 const port = 4173
+// E2E_TARGET=dev runs the suite against the Vite dev server instead.
+const dev = process.env.E2E_TARGET === "dev"
 
 export default defineConfig({
   testDir: "e2e",
@@ -13,8 +15,8 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    // Smoke-test the Node/Nitro production output, not the dev server.
-    command: "npm run start",
+    // By default, smoke-test the Node/Nitro production output.
+    command: dev ? `npx vite dev --port ${port} --strictPort` : "npm run start",
     env: { PORT: String(port) },
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
