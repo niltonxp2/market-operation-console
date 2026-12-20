@@ -29,6 +29,8 @@ const badgeVariants = cva(
         "variance-zero": "bg-variance-zero text-variance-zero-foreground",
         "variance-unavailable":
           "bg-variance-unavailable text-variance-unavailable-foreground",
+        "alert-match":
+          "border-alert-match-foreground/40 bg-alert-match text-alert-match-foreground",
         "source-anomaly":
           "border-source-anomaly-foreground/40 bg-source-anomaly text-source-anomaly-foreground",
         interpretation:

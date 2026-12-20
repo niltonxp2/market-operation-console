@@ -86,6 +86,14 @@ The analyst view compares up to five peer markets or regions on a Recharts radar
 - The exact-values table under the chart lists every measure for every peer with its axis scale. Its peer headers open that peer on the drill path.
 - Peers differ by line style (solid, dashed, dotted, dash-dot, long dash) as well as color. The legend, picker and table headers show the same line sample.
 
+## Market alerts
+
+"My market alerts" ([`src/features/alerts/`](./src/features/alerts/)) lets an analyst save a personal rule in this browser (`localStorage`). It is never shared or sent to the server.
+
+- The form (TanStack Form validated by a Zod schema, built from shadcn Field components) enables a growth threshold, an attainment threshold, or both, in percent. Enabled thresholds must be finite numbers, and at least one condition must be on. Errors appear inline next to the input.
+- A market matches when its whole-market growth or attainment for the selected month is strictly below an enabled threshold. A measure that is unavailable (zero denominator) never matches. Matches use their own "Alert match" badge and token, and never change or stand in for the source status.
+- Saving applies the rule to the dashboard immediately. Writes go to storage one at a time, in order. If a write fails, the last persisted rule is restored and a persistent error alert explains why. Once every write has settled, the displayed rule is always the persisted one.
+
 ## Demo assistant
 
 A clearly labeled demo assistant sits beside the dashboard ([`src/features/assistant/`](./src/features/assistant/)). It is not a language model: `POST /api/chat` ([`routes/api/chat.ts`](./src/routes/api/chat.ts)) matches the question against corrected fixtures ([`src/features/assistant/fixtures.json`](./src/features/assistant/fixtures.json)) and streams the canned answer as Server-Sent Events, following the starter [streaming contract](./frontend-assignment-starter-pack/CONTRACT.md) (`token` frames, then one terminal `done` with kind, confidence and citations, or a single `error`).

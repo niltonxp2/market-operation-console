@@ -1,3 +1,4 @@
+import { MarketAlerts } from "@/features/alerts/market-alerts"
 import { AssistantPanel } from "@/features/assistant/assistant-panel"
 import { formatMonth } from "@/market-data/format"
 import { AnalystView } from "./analyst-view"
@@ -84,6 +85,7 @@ export function ConsoleShell({ dataset, locale, state }: ConsoleShellProps) {
               kpi={mapKpi}
             />
           )}
+          <MarketAlerts dataset={dataset} period={period} locale={locale} />
         </main>
         {/* Outside <main>: assistant interpretation is not authoritative data. */}
         <AssistantPanel
