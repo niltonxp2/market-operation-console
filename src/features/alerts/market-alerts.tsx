@@ -57,6 +57,8 @@ interface MarketAlertsProps {
   period: Period
   locale: string
   storage?: AlertStorage
+  /** "summary" lists matched market names only, for the executive view. */
+  matchDetail?: "table" | "summary"
 }
 
 const alertKpis = ["growth", "attainment"] as const satisfies Array<AlertKpi>
@@ -130,6 +132,7 @@ export function MarketAlerts({
   period,
   locale,
   storage = localAlertStorage,
+  matchDetail = "table",
 }: MarketAlertsProps) {
   const { state, save } = useAlertRule(storage)
 
@@ -160,7 +163,15 @@ export function MarketAlerts({
               {state.problem !== undefined && (
                 <RuleProblem problem={state.problem} />
               )}
-              {state.rule !== null && (
+              {state.rule !== null && matchDetail === "summary" && (
+                <AlertMatchesSummary
+                  dataset={dataset}
+                  period={period}
+                  locale={locale}
+                  rule={state.rule}
+                />
+              )}
+              {state.rule !== null && matchDetail === "table" && (
                 <AlertMatchesTable
                   dataset={dataset}
                   period={period}
@@ -223,6 +234,57 @@ function SavedRuleSummary({
       )}
       {saving && <span className="text-muted-foreground"> Saving…</span>}
     </p>
+  )
+}
+
+function AlertMatchesSummary({
+  dataset,
+  period,
+  locale,
+  rule,
+}: {
+  dataset: Dataset
+  period: Period
+  locale: string
+  rule: AlertRule
+}) {
+  const matches = alertMatches(dataset, period, rule)
+  const month = formatMonth(period, locale)
+  if (matches.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No markets match your alert rule in {month}.
+      </p>
+    )
+  }
+  return (
+    <section
+      aria-labelledby="alert-matches-title"
+      className="flex flex-col gap-2"
+    >
+      <h4
+        id="alert-matches-title"
+        className="inline-flex flex-wrap items-center gap-2 text-sm font-medium"
+      >
+        <AlertMatchBadge />
+        {matches.length}{" "}
+        {matches.length === 1 ? "market matches" : "markets match"} in {month}
+      </h4>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {matches.map((match) => (
+          <li key={match.marketId}>
+            <DrillLink
+              scope={{ regionId: match.regionId, marketId: match.marketId }}
+            >
+              {match.marketName}
+            </DrillLink>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        The analyst view lists each market&rsquo;s growth and attainment.
+      </p>
+    </section>
   )
 }
 

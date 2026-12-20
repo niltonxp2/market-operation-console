@@ -330,7 +330,7 @@ function MoverList({
   scope: Scope
   period: Period
   locale: string
-  money: (amount: number) => string
+  money: (amount: number, compact?: boolean) => string
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -362,7 +362,8 @@ function MoverList({
                     {move.marketName}
                   </DrillLink>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {money(move.actual)} vs {money(move.priorYear)}
+                    {money(move.actual, true)} vs {money(move.priorYear, true)}{" "}
+                    prior year
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">

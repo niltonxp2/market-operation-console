@@ -30,6 +30,11 @@ test("demo journey: map → market → month → assistant → citation → Back
 
   // 1. Drill into Germany through the map's keyboard equivalent.
   const map = page.getByRole("region", { name: "Market map" })
+  const disclosure = map.getByRole("button", {
+    name: "Show market data table",
+  })
+  await tabTo(page, disclosure)
+  await page.keyboard.press("Enter")
   const germanyRow = map
     .getByRole("table", { name: /^Markets on the map/ })
     .getByRole("row", { name: /Germany/ })

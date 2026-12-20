@@ -1,5 +1,12 @@
 import { useNavigate } from "@tanstack/react-router"
-import { Suspense } from "react"
+import { ChevronDownIcon } from "lucide-react"
+import { Suspense, useState } from "react"
+import { Button } from "@/components/ui/button"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Card,
@@ -52,6 +59,8 @@ interface MarketMapProps {
   period: Period
   locale: string
   kpi: MapKpi
+  /** Collapse the market table behind a disclosure, as the executive view does. */
+  collapseTable?: boolean
 }
 
 /**
@@ -65,8 +74,10 @@ export function MarketMap({
   period,
   locale,
   kpi,
+  collapseTable = false,
 }: MarketMapProps) {
   const navigate = useNavigate({ from: "/" })
+  const [tableOpen, setTableOpen] = useState(false)
   const { currency } = dataset.meta
   const data = marketMapData(dataset, scope, period, kpi, { locale, currency })
   const kpiLabel = mapKpiLabels[kpi]
@@ -82,6 +93,52 @@ export function MarketMap({
     void navigate({
       search: (prev) => ({ ...prev, ...scopeSearch(marketScope) }),
     })
+
+  const marketTable = (
+    <Table>
+      <TableCaption>
+        Markets on the map: {kpiLabel.toLowerCase()}, {label}, {monthLabel}.
+        Select a market to open it. Countries not listed are not covered by the
+        dataset.
+      </TableCaption>
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">Market</TableHead>
+          <TableHead scope="col">Region</TableHead>
+          <TableHead scope="col" className="text-right">
+            {kpiLabel}
+          </TableHead>
+          <TableHead scope="col">Map class</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {data.readings.map((reading) => (
+          <TableRow key={reading.market.id}>
+            <TableHead scope="row">
+              <DrillLink scope={reading.scope}>{reading.market.name}</DrillLink>
+            </TableHead>
+            <TableCell>
+              {dataset.regions.find(
+                (region) => region.id === reading.market.regionId
+              )?.name ?? reading.market.regionId}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {reading.formattedValue}
+            </TableCell>
+            <TableCell>
+              <span className="inline-flex items-center gap-2">
+                <Swatch
+                  fill={reading.band?.color ?? UNAVAILABLE_FILL}
+                  stroke={COVERED_STROKE}
+                />
+                {reading.band?.label ?? "Unavailable (zero denominator)"}
+              </span>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
 
   return (
     <section aria-labelledby="market-map-title">
@@ -179,51 +236,25 @@ export function MarketMap({
             }
           />
 
-          <Table>
-            <TableCaption>
-              Markets on the map: {kpiLabel.toLowerCase()}, {label},{" "}
-              {monthLabel}. Select a market to open it. Countries not listed are
-              not covered by the dataset.
-            </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">Market</TableHead>
-                <TableHead scope="col">Region</TableHead>
-                <TableHead scope="col" className="text-right">
-                  {kpiLabel}
-                </TableHead>
-                <TableHead scope="col">Map class</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.readings.map((reading) => (
-                <TableRow key={reading.market.id}>
-                  <TableHead scope="row">
-                    <DrillLink scope={reading.scope}>
-                      {reading.market.name}
-                    </DrillLink>
-                  </TableHead>
-                  <TableCell>
-                    {dataset.regions.find(
-                      (region) => region.id === reading.market.regionId
-                    )?.name ?? reading.market.regionId}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {reading.formattedValue}
-                  </TableCell>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-2">
-                      <Swatch
-                        fill={reading.band?.color ?? UNAVAILABLE_FILL}
-                        stroke={COVERED_STROKE}
-                      />
-                      {reading.band?.label ?? "Unavailable (zero denominator)"}
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          {collapseTable ? (
+            <Collapsible open={tableOpen} onOpenChange={setTableOpen}>
+              <CollapsibleTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    data-icon="inline-start"
+                    className="transition-transform motion-reduce:transition-none [[data-state=open]>&]:rotate-180"
+                  />
+                  {tableOpen ? "Hide" : "Show"} market data table
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-4">
+                {marketTable}
+              </CollapsibleContent>
+            </Collapsible>
+          ) : (
+            marketTable
+          )}
         </CardContent>
       </Card>
     </section>

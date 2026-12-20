@@ -85,11 +85,17 @@ export function ConsoleShell({ dataset, locale, state }: ConsoleShellProps) {
                 period={period}
                 locale={locale}
                 kpi={mapKpi}
+                collapseTable={view !== "analyst"}
               />
             </SectionBoundary>
           )}
           <SectionBoundary name="My market alerts">
-            <MarketAlerts dataset={dataset} period={period} locale={locale} />
+            <MarketAlerts
+              dataset={dataset}
+              period={period}
+              locale={locale}
+              matchDetail={view === "analyst" ? "table" : "summary"}
+            />
           </SectionBoundary>
         </main>
         {/* Outside <main>: assistant interpretation is not authoritative data. */}

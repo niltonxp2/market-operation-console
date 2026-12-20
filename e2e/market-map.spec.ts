@@ -11,7 +11,21 @@ test("opens a market from the map's keyboard-accessible table and keeps the KPI"
     map.getByRole("radio", { name: "Growth vs prior year" })
   ).toBeChecked()
 
+  // The executive view collapses the table behind a keyboard-operable disclosure.
   const table = map.getByRole("table", { name: /^Markets on the map/ })
+  await expect(table).toHaveCount(0)
+  const disclosure = map.getByRole("button", {
+    name: "Show market data table",
+  })
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false")
+  await expect(async () => {
+    await disclosure.focus()
+    await page.keyboard.press("Enter")
+    await expect(table).toBeVisible({ timeout: 500 })
+  }).toPass()
+  await expect(
+    map.getByRole("button", { name: "Hide market data table" })
+  ).toHaveAttribute("aria-expanded", "true")
   const germany = table.getByRole("row", { name: /Germany/ })
   await expect(germany).toContainText("-31.0% YoY")
   await expect(germany).toContainText("Down more than 5% YoY")
@@ -49,6 +63,7 @@ test("changes the map KPI with the keyboard and explains every map class", async
     "Not covered by the dataset (no data, not zero)"
   )
   await expect(legend).toContainText("Market outside Europe (not compared)")
+  await map.getByRole("button", { name: "Show market data table" }).click()
   await expect(
     map.getByRole("table", { name: /^Markets on the map/ }).getByRole("row")
   ).toHaveCount(6)
@@ -91,4 +106,17 @@ test("selecting a covered country on the map opens the same market", async ({
   await expect(
     page.getByRole("heading", { name: "Analyst view: Brazil" })
   ).toBeVisible()
+})
+
+test("the analyst view shows the map's table without a disclosure", async ({
+  page,
+}) => {
+  await page.goto("/?view=analyst")
+  const map = page.getByRole("region", { name: "Market map" })
+  await expect(
+    map.getByRole("table", { name: /^Markets on the map/ }).getByRole("row")
+  ).toHaveCount(14)
+  await expect(
+    map.getByRole("button", { name: /market data table/ })
+  ).toHaveCount(0)
 })

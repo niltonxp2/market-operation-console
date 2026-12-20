@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] In the executive view, the map's tabular equivalent is collapsed behind a disclosure (like the trend's "Show monthly data table"). It stays keyboard reachable and announced, so the map's accessible alternative is still one action away.
-- [ ] The executive view summarizes alert matches (count plus market names) instead of the full table. The analyst view is unchanged.
-- [ ] Executive figures stay compact (e.g. USD 22.9M), with exact values available in supporting text or the disclosure.
-- [ ] Existing map and alert E2E specs are updated to open the disclosure where needed. A test covers the collapsed executive table being reachable by keyboard.
+- [x] In the executive view, the map's tabular equivalent is collapsed behind a disclosure (like the trend's "Show monthly data table"). It stays keyboard reachable and announced, so the map's accessible alternative is still one action away.
+- [x] The executive view summarizes alert matches (count plus market names) instead of the full table. The analyst view is unchanged.
+- [x] Executive figures stay compact (e.g. USD 22.9M), with exact values available in supporting text or the disclosure.
+- [x] Existing map and alert E2E specs are updated to open the disclosure where needed. A test covers the collapsed executive table being reachable by keyboard.

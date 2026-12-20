@@ -68,7 +68,10 @@ function controlledStorage(initial: AlertRule | null = null) {
   }
 }
 
-async function renderAlerts(storage: AlertStorage) {
+async function renderAlerts(
+  storage: AlertStorage,
+  matchDetail?: "table" | "summary"
+) {
   const rootRoute = createRootRoute()
   const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -79,6 +82,7 @@ async function renderAlerts(storage: AlertStorage) {
         period="2026-05"
         locale="en-US"
         storage={storage}
+        matchDetail={matchDetail}
       />
     ),
   })
@@ -176,6 +180,24 @@ describe("MarketAlerts", () => {
       attainmentBelowPct: 95,
     })
     expect(screen.getByRole("status").textContent).not.toContain("Saving")
+  })
+
+  it("summarizes matches as a count and market names without the table", async () => {
+    const store = controlledStorage({
+      growthBelowPct: 0,
+      attainmentBelowPct: 95,
+    })
+    await renderAlerts(store.storage, "summary")
+
+    const summary = screen.getByRole("region", {
+      name: /4 markets match in May 2026/,
+    })
+    expect(
+      within(summary)
+        .getAllByRole("link")
+        .map((link) => link.textContent)
+    ).toEqual(["Germany", "United Kingdom", "Italy", "Spain"])
+    expect(screen.queryByRole("table")).toBeNull()
   })
 
   it("restores the previous saved rule and reports the error when a save fails", async () => {
