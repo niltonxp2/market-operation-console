@@ -1,5 +1,7 @@
 # Market Operations Console
 
+**Live demo:** https://market-operation-console.vercel.app
+
 A front-end console over the canonical starter dataset in [`frontend-assignment-starter-pack/`](./frontend-assignment-starter-pack/README.md).
 
 ## Commands
@@ -21,6 +23,7 @@ Requires Node 22+ and npm.
 | `npm run test:e2e`         | Playwright smoke tests against the production server (run `npm run build` first) |
 | `npm run test:journey`     | Only the [demo journey](#demo-journey), against the production server            |
 | `npm run test:journey:dev` | The demo journey against the Vite dev server                                     |
+| `npm run test:live`        | The demo journey and SSE flush test against the [live demo](#deployment)         |
 | `npm run verify`           | All of the above in order                                                        |
 
 The [CI workflow](.github/workflows/ci.yml) runs the same gate on every push and pull request on Node 22: lint, format check, typecheck, contrast check and Vitest first, then the production build, the [bundle budget check](#performance-budget) and the Playwright suite against the production server with `CI=true`. When it fails, the Playwright HTML report and traces are uploaded as the `playwright-report` artifact.
@@ -30,6 +33,10 @@ Run `npx playwright install chromium` once before the first end-to-end run. Play
 ### Deployment
 
 `npm ci && npm run build` produces a self-contained Node server in `.output/`. Run it with `node .output/server/index.mjs` (or `npm start`) on Node 22+, setting `PORT` as needed. It needs no database, environment secrets or network access: the starter dataset and assistant fixtures are bundled, and `POST /api/chat` streams from the same process. Any reverse proxy in front of it must not buffer `text/event-stream` responses, or answers arrive all at once.
+
+The [live demo](https://market-operation-console.vercel.app) is hosted on Vercel's free Hobby plan. Nitro detects Vercel at build time and emits its output format instead of `.output/server`, so the pages and `POST /api/chat` run as Vercel functions. No config file is needed. Vercel streams function responses, so answers arrive token by token as they do locally. Vercel builds every push to `main` from Git, and its Deployment Checks hold promotion to production until the [CI workflow](.github/workflows/ci.yml) passes. Pull requests get preview URLs.
+
+`npm run test:live` runs the demo journey and the SSE flush test against the live URL (set `E2E_BASE_URL` to target a preview deployment instead). Use it after a deploy to confirm the first token arrives before the terminal metadata event. On the Hobby plan, a function that has been idle can take a moment to start, so the first request after a quiet spell is slower.
 
 ## Stack
 
