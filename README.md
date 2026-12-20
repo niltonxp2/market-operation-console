@@ -22,6 +22,8 @@ Requires Node 22+ and npm.
 | `npm run test:journey:dev` | The demo journey against the Vite dev server                                     |
 | `npm run verify`           | All of the above in order                                                        |
 
+The [CI workflow](.github/workflows/ci.yml) runs the same gate on every push and pull request on Node 22: lint, format check, typecheck, contrast check and Vitest first, then the production build and the Playwright suite against the production server with `CI=true`. When it fails, the Playwright HTML report and traces are uploaded as the `playwright-report` artifact.
+
 Run `npx playwright install chromium` once before the first end-to-end run. Playwright starts its own server on port 4173 (`npm start`, or `vite dev` when `E2E_TARGET=dev`) and reuses one already listening there outside CI, so stop any stale server on that port before a run. The other end-to-end specs are tuned for the production server.
 
 ### Deployment
